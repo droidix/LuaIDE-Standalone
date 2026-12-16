@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+#include <AzCore/Script/ScriptContext.h>
+#include <AzCore/Script/lua/lua.h>
+
+#include <cstdio>
+#include <filesystem>
+#include <memory>
+#include <string_view>
+
+namespace
+{
+    namespace fs = std::filesystem;
+
+    int Traceback(lua_State* state)
+    {
+        const char* message = lua_tostring(state, 1);
+        if (!message)
+        {
+            if (luaL_callmeta(state, 1, "__tostring") && lua_type(state, -1) == LUA_TSTRING)
+            {
+                message = lua_tostring(state, -1);
+            }
+            else
+            {
+                message = lua_pushfstring(state, "(error object is a %s value)", luaL_typename(state, 1));
+            }
+        }
+        luaL_traceback(state, state, message, 1);
+        return 1;
+    }
+
+    int Run(const fs::path& script, const char* executable, int count, char** args)
+    {
+        std::unique_ptr<lua_State, decltype(&lua_close)> vm(luaL_newstate(), lua_close);
+        auto* state = vm.get();
+        if (!state)
+        {
+            std::fputs("Could not create Lua state\n", stderr);
+            return 1;
+        }
+
+        // A caller-owned VM opts out of the engine's strict global metatable.
+        // Preserve the desktop loader across ScriptContext's game initialization.
+        luaL_openlibs(state);
+        lua_getglobal(state, "package");
+        lua_getfield(state, -1, "loadlib");
+        lua_setfield(state, LUA_REGISTRYINDEX, "LuaIDE.loadlib");
+        lua_pop(state, 1);
+        AZ::ScriptContext context(AZ::ScriptContextIds::DefaultScriptContextId, nullptr, state);
+        lua_settop(state, 0);
+        lua_getglobal(state, "package");
+        lua_getfield(state, LUA_REGISTRYINDEX, "LuaIDE.loadlib");
+        lua_setfield(state, -2, "loadlib");
+        lua_getfield(state, -1, "path");
+        const auto directory = script.parent_path().string();
+        lua_pushfstring(state, "%s/?.lua;%s/?/init.lua;%s", directory.c_str(), directory.c_str(), lua_tostring(state, -1));
+        lua_setfield(state, -3, "path");
+        lua_pop(state, 2);
+
+        lua_createtable(state, count, 2);
+        lua_pushstring(state, executable);
+        lua_rawseti(state, -2, -1);
+        lua_pushstring(state, script.c_str());
+        lua_rawseti(state, -2, 0);
+        for (int i = 0; i < count; ++i)
+        {
+            lua_pushstring(state, args[i]);
+            lua_rawseti(state, -2, i + 1);
+        }
+        lua_setglobal(state, "arg");
+
+        lua_pushcfunction(state, Traceback);
+        int status = luaL_loadfile(state, script.c_str());
+        if (status == LUA_OK)
+        {
+            if (!lua_checkstack(state, count))
+            {
+                std::fputs("Too many Lua arguments\n", stderr);
+                return 1;
+            }
+            for (int i = 0; i < count; ++i)
+            {
+                lua_pushstring(state, args[i]);
+            }
+            status = lua_pcall(state, count, 0, 1);
+        }
+        if (status != LUA_OK)
+        {
+            const char* message = lua_tostring(state, -1);
+            std::fprintf(stderr, "%s\n%s\n", script.c_str(), message ? message : "Unknown Lua error");
+            return 1;
+        }
+        return 0;
+    }
+}
+
+int main(int argc, char** argv)
+{
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+    constexpr auto usage = "Usage: LuaIDERunner [--cwd directory] [--] script.lua [args...]\n";
+    int index = 1;
+    std::error_code error;
+    while (index < argc)
+    {
+        const std::string_view option(argv[index]);
+        if (option == "--")
+        {
+            ++index;
+            break;
+        }
+        if (option == "--help")
+        {
+            std::fputs(usage, stdout);
+            return 0;
+        }
+        if (option == "--cwd" && index + 1 < argc)
+        {
+            fs::current_path(argv[index + 1], error);
+            if (error)
+            {
+                std::fprintf(stderr, "%s: %s\n", argv[index + 1], error.message().c_str());
+                return 2;
+            }
+            index += 2;
+        }
+        else if (option.starts_with("-"))
+        {
+            std::fputs(usage, stderr);
+            return 2;
+        }
+        else
+        {
+            break;
+        }
+    }
+    if (index == argc)
+    {
+        std::fputs(usage, stderr);
+        return 2;
+    }
+
+    auto script = fs::absolute(argv[index], error).lexically_normal();
+    if (error || !fs::is_regular_file(script, error))
+    {
+        std::fprintf(stderr, "%s: %s\n", argv[index], error ? error.message().c_str() : "Expected a file");
+        return 2;
+    }
+    return Run(script, argv[0], argc - index - 1, argv + index + 1);
+}

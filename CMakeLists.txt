@@ -107,19 +107,31 @@ target_compile_definitions(LuaIDEApp PRIVATE STANDALONETOOLS_ENABLE_LUA_IDE)
 az_ui(LuaIDEApp "${ide}")
 target_link_libraries(LuaIDEApp PUBLIC AzToolsFramework)
 
+add_executable(LuaIDERunner standalone/Runner.cpp)
+target_link_libraries(LuaIDERunner PRIVATE AzCore)
+
 add_executable(LuaIDE MACOSX_BUNDLE)
 target_link_libraries(LuaIDE PRIVATE LuaIDEApp)
 set_target_properties(LuaIDE PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER org.o3de.luaide
     MACOSX_BUNDLE_BUNDLE_NAME LuaIDE MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+add_custom_target(bundle_runner
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROJECT_BINARY_DIR}/LuaIDE.app/Contents/MacOS"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:LuaIDERunner>"
+        "${PROJECT_BINARY_DIR}/LuaIDE.app/Contents/MacOS"
+    DEPENDS LuaIDERunner VERBATIM)
+add_dependencies(LuaIDE bundle_runner)
 
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Test)
     add_executable(LuaIDEGuiTests tests/GuiTests.cpp)
+    add_dependencies(LuaIDEGuiTests LuaIDERunner)
     target_include_directories(LuaIDEGuiTests PRIVATE "${ide}" "${ide}/Source/LUA")
     target_link_libraries(LuaIDEGuiTests PRIVATE LuaIDEApp Qt6::Test)
     add_test(NAME editor COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
         "$<TARGET_FILE:LuaIDEGuiTests>")
+    add_test(NAME runner COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/runner.py"
+        "$<TARGET_FILE:LuaIDERunner>")
 endif()
 
 function(copy_streamer_settings target)
