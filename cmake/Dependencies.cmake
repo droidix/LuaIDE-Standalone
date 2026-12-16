@@ -27,6 +27,11 @@ archive(qt "https://prod.packages.o3debinaries.org/qt-6.12.0-rev3-mac-arm64.tar.
 
 list(PREPEND CMAKE_PREFIX_PATH "${qt_SOURCE_DIR}/qt")
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Svg SvgWidgets Xml)
+# The pinned macOS SDK exports its include directory as an unquoted SHELL
+# option. Pass the two arguments separately so paths with spaces survive.
+get_target_property(qt_options Qt6::Platform INTERFACE_COMPILE_OPTIONS)
+string(REPLACE "SHELL:-idirafter " "-idirafter;" qt_options "${qt_options}")
+set_property(TARGET Qt6::Platform PROPERTY INTERFACE_COMPILE_OPTIONS "${qt_options}")
 
 set(thirdparty "${PROJECT_SOURCE_DIR}/Code/3rdParty")
 foreach(dep IN ITEMS mimalloc lua)
