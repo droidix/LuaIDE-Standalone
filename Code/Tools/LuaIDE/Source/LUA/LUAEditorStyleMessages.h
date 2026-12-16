@@ -183,7 +183,11 @@ namespace LUAEditor
             160.0f / 255.0f, 160.0f / 255.0f, 164.0f / 255.0f
         };
         QFont m_font;
+#if defined(AZ_PLATFORM_MAC)
+        AZStd::string m_fontFamily { "Menlo" };
+#else
         AZStd::string m_fontFamily { "Consolas" };
+#endif
         int m_fontSize {
             14
         };

@@ -64,23 +64,27 @@ namespace AzNetworking
     {
         --m_listenPortCount;
 
-        auto visitor = [&tcpNetworkInterface](ListenPort& listenPort)
-        {
-            if (listenPort.m_tcpNetworkInterface == &tcpNetworkInterface)
-            {
-                // This kills any ability to route new incoming connections to the network interface
-                listenPort.m_tcpNetworkInterface = nullptr;
-                listenPort.m_listenSocket.Close();
-            }
-        };
-        m_listenPorts.Visit(visitor);
-
         // Stops the listen thread if there are no more listen sockets active
         if (IsRunning() && (m_listenPortCount == 0))
         {
             Stop();
             Join();
         }
+
+        auto visitor = [this, &tcpNetworkInterface](ListenPort& listenPort)
+        {
+            if (listenPort.m_tcpNetworkInterface == &tcpNetworkInterface)
+            {
+                // This kills any ability to route new incoming connections to the network interface
+                listenPort.m_tcpNetworkInterface = nullptr;
+                if (listenPort.m_listenSocket.IsOpen())
+                {
+                    m_tcpSocketManager.ClearSocket(listenPort.m_listenSocket.GetSocketFd());
+                    listenPort.m_listenSocket.Close();
+                }
+            }
+        };
+        m_listenPorts.Visit(visitor);
 
         return true;
     }

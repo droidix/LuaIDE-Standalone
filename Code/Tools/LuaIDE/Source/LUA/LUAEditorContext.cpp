@@ -10,7 +10,8 @@
 
 #include "LUAEditorContext.h"
 
-#include <AzCore/Asset/AssetManager.h>
+#include <AzCore/Script/lua/lua.h>
+#include <QFileInfo>
 #include <AzCore/Component/ComponentApplicationBus.h>
 #include <AzCore/IO/FileIO.h>
 #include <AzCore/RTTI/BehaviorContext.h>
@@ -310,19 +311,40 @@ namespace LUAEditor
 
     void Context::AddDefaultLUALibraryFunctions()
     {
-        AZStd::string librarys[] = {
-            {"assert"}, {"collectgarbage"}, {"next"}, {"pairs"}, {"pcall"}, {"rawequal"}, {"rawget"}, {"rawlen"}, {"rawset"},
-            {"select"}, {"setmetatable"}, {"tonumber"}, {"tostring"}, {"type"}, {"_VERSION"}, {"xpcall"}, {"coroutine.create"}, {"coroutine.resume"}, {"coroutine.running"},
-            {"coroutine.status"}, {"coroutine.wrap"}, {"coroutine.yield"}, {"string.byte"}, {"string.char"}, {"string.dump"}, {"string.find"}, {"string.format"},
-            {"string.gmatch"}, {"string.gsub"}, {"string.len"}, {"string.lower"}, {"string.match"}, {"string.rep"}, {"string.reverse"}, {"string.sub"}, {"string.upper"},
-            {"table.concat"}, {"table.insert"}, {"table.pack"}, {"table.remove"}, {"table.sort"}, {"table.unpack"}, {"math.abs"}, {"math.acos"}, {"math.asin"},
-            {"math.atan"}, {"math.atan2"}, {"math.ceil"}, {"math.cos"}, {"math.cosh"}, {"math.deg"}, {"math.exp"}, {"math.floor"}, {"math.fmod"}, {"math.frexp"},
-            {"math.huge"}, {"math.ldexp"}, {"math.log"}, {"math.max"}, {"math.min"}, {"math.modf"}, {"math.pi"}, {"math.pow"}, {"math.rad"}, {"math.random"}, {"math.randomseed"},
-            {"math.sin"}, {"math.sinh"}, {"math.sqrt"}, {"math.tan"}, {"math.tanh"}, {"bit32.arshift"}, {"bit32.band"}, {"bit32.bnot"}, {"bit32.bor"}, {"bit32.btest"},
-            {"bit32.bxor"}, {"bit32.extract"}, {"bit32.replace"}, {"bit32.lrotate"}, {"bit32.lshift"}, {"bit32.rrotate"}, {"bit32.rshift"}
-        };
-
-        m_LUALibraryFunctions.insert(std::begin(librarys), std::end(librarys));
+        // Match the standard library of the Lua version linked to the runner.
+        lua_State* lua = luaL_newstate();
+        if (!lua)
+        {
+            return;
+        }
+        luaL_openlibs(lua);
+        lua_pushglobaltable(lua);
+        lua_pushnil(lua);
+        while (lua_next(lua, -2))
+        {
+            if (lua_type(lua, -2) == LUA_TSTRING)
+            {
+                const AZStd::string name = lua_tostring(lua, -2);
+                if (lua_istable(lua, -1) && name != "_G")
+                {
+                    lua_pushnil(lua);
+                    while (lua_next(lua, -2))
+                    {
+                        if (lua_type(lua, -2) == LUA_TSTRING && !lua_istable(lua, -1))
+                        {
+                            m_LUALibraryFunctions.insert(name + "." + lua_tostring(lua, -2));
+                        }
+                        lua_pop(lua, 1);
+                    }
+                }
+                else
+                {
+                    m_LUALibraryFunctions.insert(name);
+                }
+            }
+            lua_pop(lua, 1);
+        }
+        lua_close(lua);
     }
 
     void Context::RefreshAllDocumentPerforceStat()
@@ -689,7 +711,15 @@ namespace LUAEditor
             }
         }
 
+        for (size_t i = 0; i < commandLine->GetNumMiscValues(); ++i)
+        {
+            m_filesToOpen.push_back(commandLine->GetMiscValue(i));
+        }
         ProvisionalShowAndFocus(forceShow, forceHide);
+        if (m_pLUAEditorMainWindow && !m_filesToOpen.empty())
+        {
+            ApplicationActivated();
+        }
     }
 
     bool Context::OnGetPermissionToShutDown() // until everyone returns true, we can't shut down.
@@ -916,14 +946,14 @@ namespace LUAEditor
             // do not allow SaveAs onto an existing asset, even if it could be checked out and modified "safely."
             // end user must check out and modify contents directly if they want this
 
-            if (AZ::StringFunc::Find(newAssetName.c_str(), ".lua") == AZStd::string::npos)
+            if (!QString::fromUtf8(newAssetName.c_str()).endsWith(".lua", Qt::CaseInsensitive))
             {
                 newAssetName += ".lua";
             }
 
             if (m_fileIO->Exists(newAssetName.c_str()))
             {
-                QMessageBox::warning(m_pLUAEditorMainWindow, "Warning", "You Cannot SaveAs Over An Existing Asset\nPlease Check And Try A New Filename");
+                QMessageBox::warning(m_pLUAEditorMainWindow, "Warning", "That file already exists. Choose a new filename.");
                 continue;
             }
 
@@ -958,8 +988,8 @@ namespace LUAEditor
         AZ::IO::SystemFile luaFile;
         if (luaFile.Open(newAssetName.c_str(), AZ::IO::SystemFile::SF_OPEN_CREATE | AZ::IO::SystemFile::SF_OPEN_WRITE_ONLY))
         {
-            luaFile.Write(documentInfo.m_scriptAsset.c_str(), documentInfo.m_scriptAsset.size());
-            isSaved = true;
+            isSaved = luaFile.Write(documentInfo.m_scriptAsset.c_str(), documentInfo.m_scriptAsset.size()) ==
+                documentInfo.m_scriptAsset.size();
             luaFile.Close();
         }
 
@@ -978,10 +1008,12 @@ namespace LUAEditor
             }
         }
 
+        // DataSaveDoneCallback can close and erase the original document.
         DataSaveDoneCallback(isSaved, originalAssetId);
-        //////////////////////////////////////////////////////////////////////////
-
-        m_pLUAEditorMainWindow->OnDocumentInfoUpdated(documentInfo);
+        if (!isSaved)
+        {
+            QMessageBox::warning(m_pLUAEditorMainWindow, "Save failed", QString::fromUtf8(newAssetName.c_str()));
+        }
     }
 
     bool Context::OnSaveDocumentAs(const AZStd::string& assetId, bool bCloseAfterSave)
@@ -1367,7 +1399,7 @@ namespace LUAEditor
             return;
         }
 
-        AssetOpenRequested(physicalPath, true);
+        AssetOpenRequested(QFileInfo(physicalPath).absoluteFilePath().toUtf8().constData(), true);
     }
 
     void Context::AssetOpenRequested(const AZStd::string& assetId, bool errorOnNotFound)
@@ -1509,6 +1541,12 @@ namespace LUAEditor
                 parameters.append(inputValue);
                 parameters.append(";");
             }
+        }
+
+        for (size_t i = 0; i < commandLine->GetNumMiscValues(); ++i)
+        {
+            parameters += QFileInfo(commandLine->GetMiscValue(i).c_str()).absoluteFilePath().toUtf8().constData();
+            parameters += ";";
         }
 
         // Send the list of files to open to the running instance.

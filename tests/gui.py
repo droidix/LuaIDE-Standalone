@@ -11,6 +11,6 @@ with tempfile.TemporaryDirectory(prefix='LuaIDE GUI ') as folder:
     shutil.copyfile(Path(__file__).resolve().parents[1] / 'examples/hello.lua', fixture)
     env = dict(os.environ, HOME=folder, CFFIXED_USER_HOME=folder, LUAIDE_TEST_SCRIPT=str(fixture))
     env.setdefault('QT_QPA_PLATFORM', 'offscreen')
-    result = subprocess.run([sys.argv[1], '--forcestart'], env=env, cwd=folder, timeout=30)
+    result = subprocess.run([sys.argv[1], str(fixture), '--forcestart'], env=env, cwd=folder, timeout=30)
     if result.returncode:
         sys.exit(f'GUI executable exited with {result.returncode}')

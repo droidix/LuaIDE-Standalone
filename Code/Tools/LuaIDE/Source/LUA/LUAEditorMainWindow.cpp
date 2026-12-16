@@ -96,6 +96,7 @@ namespace LUAEditor
         m_gui = azcreate(Ui::LUAEditorMainWindow, ());
         m_gui->setupUi(this);
         SetupLuaFilesPanel();
+        m_gui->actionRedo->setShortcuts(QKeySequence::Redo);
         setAcceptDrops(true);
         m_bIgnoreFocusRequests = false;
         m_bAutocompleteEnabled = true; // the default
@@ -407,6 +408,7 @@ namespace LUAEditor
             this, [this](const QString& text) { m_fileModel->setNameFilters({ "*" + text + "*.lua" }); });
 
         auto openFolder = new QAction(tr("Open &Folder…"), this);
+        openFolder->setObjectName("actionOpenFolder");
         m_gui->menuFile->insertAction(m_gui->actionOpen, openFolder);
         connect(openFolder, &QAction::triggered, this, [this]()
         {
@@ -514,7 +516,12 @@ namespace LUAEditor
         m_ptrPerforceStatusWidget->setAutoFillBackground(true);
         m_ptrPerforceStatusWidget->setTextInteractionFlags(Qt::NoTextInteraction);
         m_ptrPerforceStatusWidget->setAttribute(Qt::WA_TransparentForMouseEvents);
-        connect(luaViewWidget, SIGNAL(sourceControlStatusUpdated(QString)), m_ptrPerforceStatusWidget, SLOT(setText(QString)));
+        connect(luaViewWidget, &LUAViewWidget::sourceControlStatusUpdated, m_ptrPerforceStatusWidget,
+            [status = m_ptrPerforceStatusWidget](const QString& text)
+            {
+                status->setText(text);
+                status->setVisible(!text.isEmpty());
+            });
 
         luaLayout->layout()->addWidget(luaViewWidget);
         luaLayout->layout()->addWidget(m_ptrPerforceStatusWidget);
@@ -873,11 +880,16 @@ namespace LUAEditor
             return;
         }
 
-        if (AzFramework::StringFunc::Find(assetId.c_str(), ".lua") == AZStd::string::npos)
+        if (!QString::fromUtf8(assetId.c_str()).endsWith(".lua", Qt::CaseInsensitive))
         {
             assetId += ".lua";
         }
 
+        if (QFileInfo::exists(assetId.c_str()))
+        {
+            OpenFile(assetId.c_str());
+            return;
+        }
         Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnNewDocument, assetId);
         SetEditContolsToAtLeastOneFileOpen();
     }
@@ -914,7 +926,7 @@ namespace LUAEditor
         //has the views text changed?
         if (viewInfo.luaViewWidget()->IsReadOnly())
         {
-            AZ_Warning("LUA Editor", false, "Cannot save document - it is read-only (Check out first)");
+            AZ_Warning("LUA Editor", false, "Cannot save document - it is read-only");
             return;
         }
 
@@ -1131,7 +1143,7 @@ namespace LUAEditor
         setAnimated(true);
     }
 
-    void SendKeys(QWidget* pWidget, Qt::Key keyToSend, Qt::KeyboardModifier modifiers, QAction* pActionToDisable)
+    void SendKeys(QWidget* pWidget, Qt::Key keyToSend, Qt::KeyboardModifiers modifiers, QAction* pActionToDisable)
     {
         if (!pWidget)
         {
@@ -1160,7 +1172,8 @@ namespace LUAEditor
 
     void LUAEditorMainWindow::OnEditMenuRedo()
     {
-        SendKeys(QApplication::focusWidget(), Qt::Key_Y, Qt::ControlModifier, m_gui->actionRedo);
+        const auto combo = QKeySequence(QKeySequence::Redo)[0];
+        SendKeys(QApplication::focusWidget(), combo.key(), combo.keyboardModifiers(), m_gui->actionRedo);
     }
 
     void LUAEditorMainWindow::OnEditMenuCut()

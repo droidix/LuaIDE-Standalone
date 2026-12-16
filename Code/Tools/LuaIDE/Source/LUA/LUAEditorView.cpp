@@ -279,7 +279,7 @@ namespace LUAEditor
                 AZStd::size_t actualSize = 0;
                 Context_DocumentManagement::Bus::Broadcast(
                     &Context_DocumentManagement::Bus::Events::GetDocumentData, newInfo.m_assetId, &buffer, actualSize);
-                m_gui->m_luaTextEdit->setPlainText(buffer);
+                m_gui->m_luaTextEdit->setPlainText(QString::fromUtf8(buffer, actualSize));
 
                 LUAViewMessages::Bus::Broadcast(&LUAViewMessages::Bus::Events::OnDataLoadedAndSet, newInfo, this);
             }
@@ -360,7 +360,7 @@ namespace LUAEditor
             {
                 m_pRequestingEditProgressShield = aznew AzToolsFramework::ProgressShield(this);
             }
-            m_pRequestingEditProgressShield->setProgress(0, 0, AZStd::string::format("Checking Out... ").c_str());
+            m_pRequestingEditProgressShield->setProgress(0, 0, AZStd::string::format("Making writable…").c_str());
             m_pRequestingEditProgressShield->show();
         }
 
@@ -383,73 +383,8 @@ namespace LUAEditor
             }
         }
 
-        QString statusString(tr("P4:"));
+        const QString statusString = newInfo.m_bSourceControl_CanWrite ? QString() : tr("Read only");
         {
-            // this flag goes true when a file's read-only status should be verified
-            bool checkWriteIsWrong = false;
-
-            if (newInfo.m_sourceControlInfo.m_status == AzToolsFramework::SCS_ProviderIsDown)
-            {
-                statusString += tr(" Unknown: P4 Down");
-            }
-            else if (newInfo.m_sourceControlInfo.m_status == AzToolsFramework::SCS_ProviderError)
-            {
-                statusString += tr(" Unknown: P4 Error");
-            }
-            else if (newInfo.m_sourceControlInfo.m_status == AzToolsFramework::SCS_CertificateInvalid)
-            {
-                statusString += tr(" Unknown: P4 SSL Certificate Invalid");
-            }
-            else if (newInfo.m_sourceControlInfo.m_flags & AzToolsFramework::SCF_OpenByUser)
-            {
-                if (newInfo.m_sourceControlInfo.m_flags & AzToolsFramework::SCF_PendingAdd)
-                {
-                    statusString += tr(" Adding");
-                }
-                else if (newInfo.m_sourceControlInfo.m_flags & AzToolsFramework::SCF_PendingDelete)
-                {
-                    statusString += tr(" Deleting");
-                }
-                else
-                {
-                    QString msg = tr(" Checked Out");
-                    msg += QString(tr(" By You"));
-                    // m_StatusUser only has contents if someone other than you has this file checked out, too
-                    if (newInfo.m_sourceControlInfo.m_StatusUser.length())
-                    {
-                        msg += QString(tr(" and Others"));
-                    }
-                    statusString += msg;
-                }
-            }
-            else if (newInfo.m_sourceControlInfo.m_flags & AzToolsFramework::SCF_OtherOpen)
-            {
-                QString msg = tr(" Checked Out");
-                msg += QString(tr(" By ")) + newInfo.m_sourceControlInfo.m_StatusUser.c_str();
-                statusString += msg;
-
-                checkWriteIsWrong = true;
-            }
-            else if (!newInfo.m_sourceControlInfo.IsManaged())
-            {
-                statusString += tr(" Not Tracked");
-            }
-            else
-            {
-                statusString += tr(" Not Checked Out");
-
-                checkWriteIsWrong = true;
-            }
-
-            if (checkWriteIsWrong)
-            {
-                QFileInfo fi(newInfo.m_sourceControlInfo.m_filePath.c_str());
-                if (fi.exists() && fi.isWritable())
-                {
-                    statusString += tr(" But Writable?");
-                }
-            }
-
             if ((!newInfo.m_bSourceControl_BusyRequestingEdit) && (!m_Info.m_bSourceControl_BusyGettingStats))
             {
                 //remove the checking out shield
@@ -671,7 +606,7 @@ namespace LUAEditor
             if ((!isModified) && (isascii(ev->key()) || isUseful))
             {
                 QMessageBox msgBox;
-                msgBox.setText(tr("Checkout This File To Edit?"));
+                msgBox.setText(tr("Make this file writable to edit it?"));
                 msgBox.setInformativeText(m_Info.m_assetName.c_str());
                 msgBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
                 msgBox.setDefaultButton(QMessageBox::Ok);

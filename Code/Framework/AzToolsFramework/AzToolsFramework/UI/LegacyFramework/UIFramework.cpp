@@ -26,6 +26,8 @@ AZ_PUSH_DISABLE_WARNING(4251, "-Wunknown-warning-option") // '...' needs to have
 #include <QApplication>
 #include <QTimer>
 #include <QDir>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QThread>
 #include <QAction>
 #include <QMenu>
@@ -182,6 +184,9 @@ namespace AzToolsFramework
     // if you want to run headlessly, do not call this function.
     void Framework::Run()
     {
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+            QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/LuaIDE");
         pApplication->setOrganizationName("O3DE");
         pApplication->setApplicationName("LuaIDE");
 
@@ -260,8 +265,8 @@ namespace AzToolsFramework
             &FrameworkMessages::Bus::Events::RegisterHotkey,
             AzToolsFramework::HotkeyDescription(
                 AZ_CRC_CE("GeneralOpenAssetBrowser"),
-                "Alt+Shift+O",
-                "Open Asset Browser",
+                "Ctrl+O",
+                "Open File",
                 "General",
                 1,
                 HotkeyDescription::SCOPE_WINDOW));

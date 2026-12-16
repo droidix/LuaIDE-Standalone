@@ -107,7 +107,7 @@
 			</widget>
 			<widget class="QMenu" name="menuSource_Control">
 				<property name="title">
-					<string>Source &amp;Control</string>
+					<string>File &amp;Permissions</string>
 				</property>
 				<addaction name="actionCheckOut"/>
 			</widget>
@@ -170,7 +170,7 @@
 					<item>
 						<widget class="QLabel" name="watchWarning">
 							<property name="text">
-								<string>Please enable the **Remote Tools Connection** gem to use the watch</string>
+								<string>Start a debug session to connect.</string>
 							</property>
 							<property name="textFormat">
 								<enum>Qt::MarkdownText</enum>
@@ -250,7 +250,7 @@
 					<item>
 						<widget class="QLabel" name="breakpointsWarning">
 							<property name="text">
-								<string>Please enable the **Remote Tools Connection** gem to hit breakpoints</string>
+								<string>Start a debug session to connect.</string>
 							</property>
 							<property name="textFormat">
 								<enum>Qt::MarkdownText</enum>
@@ -331,7 +331,7 @@
 					<item>
 						<widget class="QLabel" name="stackWarning">
 							<property name="text">
-								<string>Please enable the **Remote Tools Connection** gem to use the stack</string>
+								<string>Start a debug session to connect.</string>
 							</property>
 							<property name="textFormat">
 								<enum>Qt::MarkdownText</enum>
@@ -409,7 +409,7 @@
 					<item>
 						<widget class="QLabel" name="localsWarning">
 							<property name="text">
-								<string>Please enable the **Remote Tools Connection** gem to use the locals</string>
+								<string>Start a debug session to connect.</string>
 							</property>
 							<property name="textFormat">
 								<enum>Qt::MarkdownText</enum>
@@ -515,7 +515,7 @@
 		</widget>
 		<widget class="QToolBar" name="sourceControlToolBar">
 			<property name="windowTitle">
-				<string>Source Control Tool Bar</string>
+				<string>File Permissions</string>
 			</property>
 			<property name="floatable">
 				<bool>false</bool>
@@ -728,7 +728,7 @@
 					<item row="0" column="0">
 						<widget class="QLabel" name="classReferenceWarning">
 							<property name="text">
-								<string>Please enable the **Remote Tools Connection** gem to see class reference list</string>
+								<string>Start a debug session to connect.</string>
 							</property>
 							<property name="textFormat">
 								<enum>Qt::MarkdownText</enum>
@@ -978,7 +978,7 @@
 				<string>Check &amp;Out</string>
 			</property>
 			<property name="toolTip">
-				<string>Check Out</string>
+				<string>Make Writable</string>
 			</property>
 		</action>
 		<action name="actionFind">
