@@ -21,6 +21,7 @@ examples/runtime-error.lua
 examples/syntax-error.lua
 scripts/dependency_report.py
 scripts/package_macos.py
+scripts/report.py
 scripts/requirements.txt
 scripts/upstream.py
 scripts/verify_standalone.py
@@ -30,6 +31,7 @@ standalone/RunController.cpp
 standalone/RunController.h
 standalone/Runner.cpp
 tests/GuiTests.cpp
+tests/Module.c
 tests/gui.py
 tests/package.py
 tests/runner.py

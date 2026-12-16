@@ -1,5 +1,6 @@
 """Exercise a real script context in the same process image that the IDE launches."""
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,10 @@ io.stderr:write("stderr capture")
     result = execute('--cwd', root, '--', entry.name, 'Él ise', '--debug', '')
     assert result.stdout == 'from cwd\tÉl ise\t--debug\t\n' and result.stderr == 'stderr capture', result
     assert execute(examples / 'program.lua', cwd=root).stdout == 'first\t24\t24\ncounter\t5\t7\n'
+    if len(sys.argv) > 2:
+        shutil.copy2(sys.argv[2], root / 'luaide_test.so')
+        entry.write_text('print(require("luaide_test").add(17, 25))')
+        assert execute(entry, cwd=examples).stdout == '42\n'
     execute('--cwd', root / 'missing', entry, code=2)
     execute(root / 'missing.lua', code=2)
     execute('--unknown', code=2)

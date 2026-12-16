@@ -123,6 +123,9 @@ target_link_libraries(LuaIDEApp PUBLIC AzToolsFramework)
 
 add_executable(LuaIDERunner standalone/Runner.cpp standalone/DebugSession.cpp)
 target_link_libraries(LuaIDERunner PRIVATE RemoteTools)
+# Keep Lua's public C API available to require() even with -dead_strip.
+target_link_options(LuaIDERunner PRIVATE "LINKER:-exported_symbol,_lua_*"
+    "LINKER:-exported_symbol,_luaL_*" "LINKER:-exported_symbol,_luaopen_*")
 
 set(icon "${PROJECT_BINARY_DIR}/LuaIDE.icns")
 add_custom_command(OUTPUT "${icon}" COMMAND /usr/bin/sips -s format icns
@@ -160,8 +163,12 @@ if(BUILD_TESTING)
             "$<TARGET_FILE:LuaIDEGuiTests>" ${test})
         set_tests_properties(${test} PROPERTIES RESOURCE_LOCK luaide_port)
     endforeach()
+    add_library(LuaIDEModuleTest MODULE tests/Module.c)
+    set_target_properties(LuaIDEModuleTest PROPERTIES PREFIX "" OUTPUT_NAME "luaide_test" SUFFIX ".so")
+    target_include_directories(LuaIDEModuleTest PRIVATE "${PROJECT_BINARY_DIR}/include")
+    target_link_options(LuaIDEModuleTest PRIVATE "LINKER:-undefined,dynamic_lookup")
     add_test(NAME runner COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/runner.py"
-        "$<TARGET_FILE:LuaIDERunner>")
+        "$<TARGET_FILE:LuaIDERunner>" "$<TARGET_FILE:LuaIDEModuleTest>")
 endif()
 
 add_custom_target(package_macos
@@ -173,5 +180,6 @@ if(BUILD_TESTING)
         COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/package.py"
             "${PROJECT_SOURCE_DIR}/dist/LuaIDE-${PROJECT_VERSION}-macOS-arm64.zip"
             --test-binary "$<TARGET_FILE:LuaIDEGuiTests>"
-        DEPENDS package_macos LuaIDEGuiTests VERBATIM USES_TERMINAL)
+            --native-module "$<TARGET_FILE:LuaIDEModuleTest>"
+        DEPENDS package_macos LuaIDEGuiTests LuaIDEModuleTest VERBATIM USES_TERMINAL)
 endif()

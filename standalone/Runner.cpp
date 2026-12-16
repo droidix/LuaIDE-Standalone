@@ -57,6 +57,10 @@ namespace
         const auto directory = script.parent_path().string();
         lua_pushfstring(state, "%s/?.lua;%s/?/init.lua;%s", directory.c_str(), directory.c_str(), lua_tostring(state, -1));
         lua_setfield(state, -3, "path");
+        lua_pop(state, 1);
+        lua_getfield(state, -1, "cpath");
+        lua_pushfstring(state, "%s/?.so;%s", directory.c_str(), lua_tostring(state, -1));
+        lua_setfield(state, -3, "cpath");
         lua_pop(state, 2);
 
         lua_createtable(state, count, 2);

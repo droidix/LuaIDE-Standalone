@@ -39,7 +39,7 @@ def wait_for_ide(process, app):
     print('Verified runtime Qt locations and loopback listener in production LuaIDE')
 
 
-def smoke(app, env, folder):
+def smoke(app, env, folder, native_module):
     examples = app.parent / 'examples'
     ide = app / 'Contents/MacOS/LuaIDE'
     runner = ide.with_name('LuaIDERunner')
@@ -62,7 +62,8 @@ def smoke(app, env, folder):
                     process.wait(timeout=4)
                 except subprocess.TimeoutExpired:
                     process.kill()
-    subprocess.run([sys.executable, ROOT / 'tests/runner.py', runner], env=env, cwd=folder, check=True)
+    module = [native_module.resolve()] if native_module else []
+    subprocess.run([sys.executable, ROOT / 'tests/runner.py', runner, *module], env=env, cwd=folder, check=True)
 
 
 def gui_tests(app, test_binary, env, folder):
@@ -90,7 +91,7 @@ def gui_tests(app, test_binary, env, folder):
         print('Verified packaged GUI', mode)
 
 
-def verify(archive, test_binary):
+def verify(archive, test_binary, native_module):
     checksum = sha256(archive.read_bytes()).hexdigest()
     if archive.with_suffix('.zip.sha256').read_text().split() != [checksum, archive.name]:
         raise ValueError('ZIP checksum mismatch')
@@ -101,7 +102,7 @@ def verify(archive, test_binary):
         check_bundle(app)
         env = dict(HOME=str(folder), CFFIXED_USER_HOME=str(folder), PATH='/usr/bin:/bin:/usr/sbin:/sbin',
                    TMPDIR=str(folder) + '/', QT_QPA_PLATFORM=os.environ.get('QT_QPA_PLATFORM', 'cocoa'))
-        smoke(app, env, folder)
+        smoke(app, env, folder, native_module)
         if test_binary:
             gui_tests(app, test_binary, env, folder)
 
@@ -110,5 +111,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     parser.add_argument('--test-binary', type=Path)
+    parser.add_argument('--native-module', type=Path)
     args = parser.parse_args()
-    verify(args.archive.resolve(), args.test_binary)
+    verify(args.archive.resolve(), args.test_binary, args.native_module)
