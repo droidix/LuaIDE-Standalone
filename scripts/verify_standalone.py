@@ -53,6 +53,7 @@ else:
     raise RuntimeError('Read should have failed')
 """, marker)
 
+    run(interpreter, 'scripts/upstream.py', '--check')
     run(interpreter, '-m', 'venv', venv)
     run('python3', '-m', 'pip', 'install', '--disable-pip-version-check', '-r', 'scripts/requirements.txt')
     run('cmake', '--preset', 'release', '-DLUAIDE_LINK_MAPS=ON')
