@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStatusBar>
 #include <QTableWidget>
 #include <QTreeView>
 #include <QTextBlock>
@@ -400,6 +401,44 @@ namespace
                 fail("run settings were not restored");
             }
             fprintf(stderr, "Verified breakpoint and project setting persistence across application restarts\n");
+            return;
+        }
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "chunks")
+        {
+            const auto root = QFileInfo(script).absolutePath();
+            openFixture("chunks.lua");
+            configure("scripts/chunks.lua", {}, "working dir");
+            toggle(2);
+            trigger("action_continue");
+            pause(2);
+            trigger("action_stepin");
+            focus(root + "/working dir/relative.lua");
+            pause(1);
+            toggle(2);
+            trigger("action_continue");
+            pause(2);
+            expectNumber(locals, "answer", 41);
+            trigger("action_stepout");
+            focus(root + "/scripts/chunks.lua");
+            pause(3);
+            trigger("action_stepin");
+            auto chunkLine = [&](int line) {
+                wait([&] {
+                    return action("action_stepin")->isEnabled() && gutter->CurrentlyExecutingLine() == -1 &&
+                        window->statusBar()->currentMessage().contains(QString("Paused at line %1.").arg(line));
+                }, "pause in generated code");
+            };
+            chunkLine(1);
+            trigger("action_stepover");
+            chunkLine(2);
+            expectNumber(locals, "x", 4);
+            trigger("action_continue");
+            finished();
+            if (!output->toPlainText().contains("42\t5") || window->statusBar()->currentMessage().contains("Paused at line"))
+            {
+                fail("relative file or generated code output");
+            }
+            fprintf(stderr, "Verified relative dofile, cross-file breakpoints and stepping inside generated Lua\n");
             return;
         }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "inspection")

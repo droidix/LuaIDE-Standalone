@@ -17,6 +17,7 @@
 #include <AzCore/RTTI/BehaviorContextUtilities.h>
 #include <AzCore/RTTI/ReflectContext.h>
 #include <AzCore/Serialization/Locale.h>
+#include <AzCore/Utils/Utils.h>
 #include <AzCore/std/string/tokenize.h>
 
 extern "C" {
@@ -631,7 +632,24 @@ void LuaHook(lua_State* l, lua_Debug* ar)
     ScriptContextDebug::Breakpoint* bp = nullptr;
     ScriptContextDebug::Breakpoint  localBreakPoint;
 
+    // dofile and loadfile preserve their relative filenames. Resolve these
+    // once in the target, which may have a different cwd from the IDE.
+    auto resolveSource = [context](const char* source) -> const char*
+    {
+        if (!source || source[0] != '@' || AZ::IO::PathView(source + 1).IsAbsolute())
+        {
+            return source;
+        }
+        auto [it, inserted] = context->m_relativeSources.try_emplace(source);
+        if (inserted)
+        {
+            auto path = AZ::Utils::ConvertToAbsolutePath(source + 1);
+            it->second = path ? AZStd::string::format("@%s", path->c_str()) : AZStd::string(source);
+        }
+        return it->second.c_str();
+    };
     lua_getinfo(l, "Sunl", ar);
+    ar->source = resolveSource(ar->source);
 
     if (ar->event == LUA_HOOKCALL || ar->event == LUA_HOOKTAILCALL)
     {
@@ -697,13 +715,7 @@ void LuaHook(lua_State* l, lua_Debug* ar)
         {
             for (auto& breakpoint : context->m_breakpoints)
             {
-                int line = 0;
-
-                const char* breakpointID = breakpoint.first.c_str();
-                azsscanf(breakpointID, "%d", &line);
-
-                const char* substr = strstr(breakpointID, ar->source);
-                if (substr && line == ar->currentline)
+                if (breakpoint.second.m_lineNumber == ar->currentline && breakpoint.second.m_sourceName == ar->source)
                 {
                     bp = &breakpoint.second;
 
@@ -777,7 +789,7 @@ void LuaHook(lua_State* l, lua_Debug* ar)
             {
                 lua_getinfo(l, "Snl", &frame);
                 auto& line = context->m_callstack.emplace_back();
-                line.m_sourceName = frame.source;
+                line.m_sourceName = resolveSource(frame.source);
                 line.m_functionType = frame.what;
                 line.m_functionName = frame.name;
                 line.m_lineDefined = frame.linedefined;

@@ -208,6 +208,7 @@ namespace AZ
         int                     m_currentStackLevel;    ///< Current stack level 0..N
         int                     m_stepStackLevel;       ///< -1 if no step event, otherwise a stack level where we should stop.
         BreakpointsMap          m_breakpoints;
+        AZStd::unordered_map<AZStd::string, AZStd::string> m_relativeSources;
         BreakpointCallback      m_breakCallback;
         ProcessDebugCmdCallback m_processDebugCmdCallback;
         CallstackInfo           m_callstack;

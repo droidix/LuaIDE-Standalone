@@ -37,6 +37,7 @@
 
 #include <QMessageBox>
 #include <QRegularExpression>
+#include <QStatusBar>
 #include <regex>
 
 #include "LUAEditorContextInterface.h"
@@ -1772,6 +1773,19 @@ namespace LUAEditor
 
         //AZ_TracePrintf(LUAEditorDebugName, "Breakpoint '%s' was hit on line %i\n", assetIdString.c_str(), lineNumber);
         LUAEditorDebuggerMessages::Bus::Broadcast(&LUAEditorDebuggerMessages::Bus::Events::GetCallstack);
+        if (!relativePath.starts_with('@') || !m_fileIO->Exists(absolutePath.c_str()))
+        {
+            // A chunk made by load() may have no file on disk. Keep the
+            // inspection panels and resume controls usable without opening it.
+            Breakpoint location;
+            location.m_breakpointId = AZ::Uuid::CreateNull();
+            location.m_documentLine = lineNumber;
+            LUABreakpointTrackerMessages::Bus::Broadcast(&LUABreakpointTrackerMessages::BreakpointHit, location);
+            m_pLUAEditorMainWindow->MoveProgramCursor("", -1);
+            m_pLUAEditorMainWindow->statusBar()->showMessage(
+                QObject::tr("Paused at line %1. No source file is available.").arg(lineNumber));
+            return;
+        }
         LUAEditor::LUABreakpointRequestMessages::Bus::Broadcast(
             &LUAEditor::LUABreakpointRequestMessages::Bus::Events::RequestEditorFocus, absolutePath, lineNumber);
 

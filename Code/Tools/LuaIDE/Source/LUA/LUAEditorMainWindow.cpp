@@ -727,6 +727,7 @@ namespace LUAEditor
 
     void LUAEditorMainWindow::MoveProgramCursor(const AZStd::string& assetId, int lineNumber)
     {
+        m_gui->statusbar->clearMessage();
         if ((m_lastProgramCounterAssetId != assetId) && (!m_lastProgramCounterAssetId.empty()))
         {
             // the program counter has moved from one document to another.

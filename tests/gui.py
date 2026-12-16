@@ -32,6 +32,12 @@ with tempfile.TemporaryDirectory(prefix='LuaIDE GUI ') as folder:
     workspace = Path(folder) / 'working dir'
     workspace.mkdir()
     (workspace / 'marker').write_text('from working directory')
+    (workspace / 'relative.lua').write_text('local answer = 41\nreturn answer + 1\n')
+    (Path(folder) / 'scripts/chunks.lua').write_text(r'''local run = assert(load("local x = 4\nreturn x + 1", "=snippet"))
+local n = dofile("relative.lua")
+local value = run()
+print(n, value)
+''')
     (Path(folder) / 'scripts' / 'arguments.lua').write_text("""
 local marker <close> = assert(io.open('marker'))
 print(marker:read('a'), ...)
