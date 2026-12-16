@@ -2,6 +2,10 @@
 #include "RunController.h"
 #include "DocumentPath.h"
 
+#include <AzCore/Interface/Interface.h>
+#include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
+#include <AzNetworking/Framework/INetworking.h>
+
 #include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QDockWidget>
@@ -38,6 +42,12 @@ namespace LUAEditor
         m_forceKill.setSingleShot(true);
         connect(&m_forceKill, &QTimer::timeout, &m_process, &QProcess::kill);
         m_process.setStandardInputFile(QProcess::nullDevice());
+        connect(&m_process, &QProcess::started, this, [this] {
+            if (m_stopping)
+            {
+                StopProcess();
+            }
+        });
         connect(&m_process, &QProcess::readyReadStandardOutput, this, [this] {
             Append(m_stdout(m_process.readAllStandardOutput()));
         });
@@ -164,6 +174,14 @@ namespace LUAEditor
         QStringList arguments;
         if (debug)
         {
+            auto* networking = AZ::Interface<AzNetworking::INetworking>::Get();
+            auto* listener = networking ? networking->RetrieveNetworkInterface(AzFramework::LuaToolsName) : nullptr;
+            if (!listener || (!listener->IsOpen() && !listener->Listen(AzFramework::LuaToolsPort)))
+            {
+                Finish(tr("Cannot listen on 127.0.0.1:%1. Close the other debugger and try again.")
+                    .arg(AzFramework::LuaToolsPort));
+                return;
+            }
             arguments << "--debug";
         }
         arguments << "--" << path << QProcess::splitCommand(m_arguments);
@@ -177,8 +195,11 @@ namespace LUAEditor
         if (m_process.state() != QProcess::NotRunning)
         {
             m_stopping = true;
-            m_forceKill.start(1000);
-            m_process.terminate();
+            if (m_process.state() == QProcess::Running)
+            {
+                m_forceKill.start(1000);
+                m_process.terminate();
+            }
             emit Changed();
         }
     }

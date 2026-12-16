@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,12 @@ io.stderr:write('stderr from Lua')
     env = dict(os.environ, HOME=folder, CFFIXED_USER_HOME=folder, LUAIDE_TEST_SCRIPT=str(fixture))
     env.setdefault('QT_QPA_PLATFORM', 'offscreen')
     env['LUAIDE_TEST_MODE'] = sys.argv[2] if len(sys.argv) > 2 else 'editor'
+    if env['LUAIDE_TEST_MODE'] == 'busy':
+        listener = socket.socket()
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(('127.0.0.1', 6777))
+        listener.listen(1)
+        listener.setblocking(False)
     with subprocess.Popen([sys.argv[1], str(fixture), '--forcestart'], env=env, cwd=folder,
                           start_new_session=True) as process:
         try:
@@ -34,3 +41,11 @@ io.stderr:write('stderr from Lua')
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+    if env['LUAIDE_TEST_MODE'] == 'busy':
+        with listener:
+            try:
+                listener.accept()
+            except BlockingIOError:
+                pass
+            else:
+                raise AssertionError('Runner attempted to contact the other listener')

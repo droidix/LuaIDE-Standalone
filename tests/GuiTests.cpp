@@ -348,6 +348,23 @@ namespace
             });
             trigger("actionRunSettings");
         };
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "busy")
+        {
+            trigger("action_continue");
+            finished();
+            if (!output->toPlainText().contains("Cannot listen on 127.0.0.1:6777"))
+            {
+                fail("missing port conflict diagnostic");
+            }
+            trigger("action_execute");
+            finished();
+            if (!output->toPlainText().contains("Hello, LuaIDE!"))
+            {
+                fail("non-debug run unavailable during port conflict");
+            }
+            fprintf(stderr, "Verified occupied port handling and ordinary execution\n");
+            return;
+        }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "live")
         {
             const auto loop = QFileInfo(script).absolutePath() + "/scripts/loop.lua";

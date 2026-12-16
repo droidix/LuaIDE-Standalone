@@ -54,6 +54,14 @@ namespace AzNetworking
         // Start the listen thread if we have ports to listen on
         if (!IsRunning())
         {
+            // The IDE must know it owns the port before launching a runner.
+            // Open the first socket here, before handing it to the thread.
+            if (!EnsureSocketState())
+            {
+                m_listenPorts.VisitDeque([](auto& ports) { ports.pop_back(); });
+                --m_listenPortCount;
+                return false;
+            }
             Start();
         }
 
@@ -62,6 +70,10 @@ namespace AzNetworking
 
     bool TcpListenThread::StopListening(TcpNetworkInterface& tcpNetworkInterface)
     {
+        if (!m_listenPortCount)
+        {
+            return false;
+        }
         --m_listenPortCount;
 
         // Stops the listen thread if there are no more listen sockets active
