@@ -108,6 +108,7 @@ namespace LUAEditor
         if (*syntaxStyleSettings != m_originalSettings)
         {
             *syntaxStyleSettings = m_originalSettings;
+            m_gui->propertyEditor->InvalidateValues();
             LUAEditorMainWindowMessages::Bus::Broadcast(&LUAEditorMainWindowMessages::Bus::Events::Repaint);
         }
 

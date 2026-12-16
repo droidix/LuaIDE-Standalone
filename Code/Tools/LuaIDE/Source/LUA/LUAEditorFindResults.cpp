@@ -57,15 +57,11 @@ namespace LUAEditor
                 {
                     QRegularExpression regex(
                         m_searchString, m_caseSensitive ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption);
-                    QRegularExpressionMatch match = regex.match(text);
-                    int index = static_cast<int>(match.capturedStart());
-                    while (match.hasMatch())
+                    auto matches = regex.globalMatch(text);
+                    while (matches.hasNext())
                     {
-                        const int length = static_cast<int>(match.capturedLength());
-                        setFormat(index, length, textFormat);
-
-                        match = regex.match(text, index + length);
-                        index = static_cast<int>(match.capturedStart());
+                        const auto match = matches.next();
+                        setFormat(static_cast<int>(match.capturedStart()), static_cast<int>(match.capturedLength()), textFormat);
                     }
                 }
                 else

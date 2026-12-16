@@ -422,6 +422,10 @@ namespace LUAEditor
 
     void LUAEditorFindDialog::OnFindAll()
     {
+        if (!m_bAnyDocumentsOpen || m_bFindThreadRunning)
+        {
+            return;
+        }
         if (m_bReplaceThreadRunning)
         {
             QMessageBox::warning(this, tr("Error!"), tr("You may not run Find ALL while a Replace All is running!"));
@@ -431,7 +435,6 @@ namespace LUAEditor
         m_resultList.clear();
 
         m_bCancelFindSignal = false;
-        m_bFindThreadRunning = true;
 
         int widgetIndex = 0;
         if (m_gui->m_find1RadioButton->isChecked())
@@ -459,16 +462,8 @@ namespace LUAEditor
 
         if (!m_gui->txtFind->text().isEmpty())
         {
-            int theMode = m_gui->searchWhereComboBox->currentIndex();
-            if (!m_bAnyDocumentsOpen)
-            {
-                // TODO: Enable when the asset database is used.
-                //theMode = AllLUAAssets;
-            }
-            else
-            {
-                theMode = AllOpenDocs;
-            }
+            const int theMode = m_gui->searchWhereComboBox->currentIndex();
+            m_bFindThreadRunning = true;
 
             BusyOn();
 
@@ -504,7 +499,8 @@ namespace LUAEditor
         if (theMode == CurrentDoc)
         {
             m_FIFData.m_openViewIter = m_FIFData.m_OpenView.begin();
-            while (*m_FIFData.m_openViewIter != pLUAEditorMainWindow->GetCurrentView() && m_FIFData.m_openViewIter != m_FIFData.m_OpenView.end())
+            while (m_FIFData.m_openViewIter != m_FIFData.m_OpenView.end() &&
+                *m_FIFData.m_openViewIter != pLUAEditorMainWindow->GetCurrentView())
             {
                 ++m_FIFData.m_openViewIter;
             }
@@ -586,12 +582,12 @@ namespace LUAEditor
                 memcpy(pCur, buffer, actualSize);
 
                 AZStd::vector<char*> dLines;
-                AZStd::string assetName = (*m_FIFData.m_openViewIter)->m_Info.m_assetName + ".lua";
+                const auto& assetName = (*m_FIFData.m_openViewIter)->m_Info.m_assetName;
 
                 while (aznumeric_cast<size_t>(pCur - pBuf) <= actualSize)
                 {
                     dLines.push_back(pCur);
-                    while (*pCur != '\n' && aznumeric_cast<size_t>(pCur - pBuf) <= actualSize)
+                    while (aznumeric_cast<size_t>(pCur - pBuf) < actualSize && *pCur != '\n')
                     {
                         pCur++;
                     }
@@ -632,19 +628,17 @@ namespace LUAEditor
                             m_resultList[qAssetName].m_assetId = docInfo.m_assetId;
                         }
                         entry.m_lineNumber = line + 1;
-                        entry.m_lineText = entry.m_lineText.trimmed();
 
                         if (m_FIFData.m_bRegExIsChecked || m_FIFData.m_bWholeWordIsChecked)
                         {
-                            QRegularExpressionMatch match = regex.match(entry.m_lineText);
-                            index = static_cast<int>(match.capturedStart());
-                            while (match.hasMatch())
+                            // Let Qt advance over zero-length matches and preserve
+                            // indentation when recording the source column.
+                            auto matches = regex.globalMatch(entry.m_lineText);
+                            while (matches.hasNext())
                             {
-                                const int length = static_cast<int>(match.capturedLength());
-                                entry.m_matches.push_back(AZStd::make_pair(index, length));
-
-                                match = regex.match(entry.m_lineText, index + length);
-                                index = static_cast<int>(match.capturedStart());
+                                const auto match = matches.next();
+                                entry.m_matches.emplace_back(static_cast<int>(match.capturedStart()),
+                                    static_cast<int>(match.capturedLength()));
                             }
                         }
                         else
@@ -673,7 +667,7 @@ namespace LUAEditor
 
             if (theMode == CurrentDoc)
             {
-                m_FIFData.m_dOpenView.push_back((*m_FIFData.m_openViewIter)->m_Info.m_assetName + ".lua");
+                m_FIFData.m_dOpenView.push_back((*m_FIFData.m_openViewIter)->m_Info.m_assetName);
                 m_FIFData.m_openViewIter = m_FIFData.m_OpenView.end();
             }
             else
@@ -684,7 +678,7 @@ namespace LUAEditor
                     for (AZStd::vector<LUAViewWidget*>::iterator openViewIter = m_FIFData.m_OpenView.begin();
                          openViewIter != m_FIFData.m_OpenView.end(); ++openViewIter)
                     {
-                        m_FIFData.m_dOpenView.push_back((*openViewIter)->m_Info.m_assetName + ".lua");
+                        m_FIFData.m_dOpenView.push_back((*openViewIter)->m_Info.m_assetName);
                     }
                 }
             }
@@ -873,7 +867,7 @@ namespace LUAEditor
             {
                 ++currentLine;
                 text = "\t\t\tLine %1: %2";
-                text = text.arg(entry.m_lineNumber).arg(entry.m_lineText);
+                text = text.arg(entry.m_lineNumber).arg(entry.m_lineText.trimmed());
                 m_FIFData.m_resultsWidget->AppendPlainText(text);
 
                 AZ_Assert(!entry.m_matches.empty(), "shouldn't be an entry at all if there wasn't at least one match");
@@ -1010,7 +1004,7 @@ namespace LUAEditor
 
         for (auto iter = m_RIFData.m_OpenView.begin(); iter != m_RIFData.m_OpenView.end(); ++iter)
         {
-            m_RIFData.m_dOpenView.push_back((*iter)->m_Info.m_assetName + ".lua");
+            m_RIFData.m_dOpenView.push_back((*iter)->m_Info.m_assetName);
         }
 
         m_RIFData.m_bWholeWordIsChecked = m_gui->wholeWordsCheckBox->isChecked();

@@ -229,6 +229,13 @@ namespace LUAEditor
                                .arg(colors->GetTextSelectedColor().name())
                                .arg(colors->GetTextSelectedBackgroundColor().name());
 
+        // The application style sets a family and size on QPlainTextEdit.
+        // Keep the editor's preference in effect when Qt repolishes it.
+        const QFont& font = colors->GetFont();
+        QString family = font.family();
+        family.replace("\\", "\\\\").replace("\"", "\\\"");
+        styleSheet += QStringLiteral("QPlainTextEdit { font-size: %1pt; font-family: \"%2\"; }")
+            .arg(font.pointSize()).arg(family);
         m_gui->m_luaTextEdit->setStyleSheet(styleSheet);
 
         styleSheet = QString(R"(LUAEditor--FoldingWidget:enabled { 

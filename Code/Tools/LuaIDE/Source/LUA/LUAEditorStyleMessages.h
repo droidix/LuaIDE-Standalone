@@ -208,7 +208,7 @@ namespace LUAEditor
         // We use this class to ensure that the font is updated when the instance of it got de-serialized.
         class SerializationEvents : public AZ::SerializeContext::IEventHandler
         {
-            void OnReadEnd(void* classPtr) override
+            void OnWriteEnd(void* classPtr) override
             {
                 if(auto* settings = static_cast<SyntaxStyleSettings*>(classPtr))
                 {

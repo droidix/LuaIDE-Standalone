@@ -1787,9 +1787,17 @@ namespace LUAEditor
         }
         else
         {
-            // the document was probably closed, request it be reopened
-            m_dProcessFindListClicked.push_back(result);
-            AZ_Assert(false, "Fix assets!");
+            const QString path = QString::fromUtf8(result.m_assetId.c_str());
+            if (QFileInfo(path).isFile())
+            {
+                // OnDataLoadedAndSet restores the position once loading completes.
+                m_dProcessFindListClicked.push_back(result);
+                OpenFile(path);
+            }
+            else
+            {
+                statusBar()->showMessage(tr("File not found. %1").arg(path), 5000);
+            }
         }
     }
 

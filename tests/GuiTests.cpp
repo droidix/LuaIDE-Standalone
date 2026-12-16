@@ -1,6 +1,7 @@
 // Runs as a second executable linked with the unmodified LuaIDE entry point.
 #include <Source/LUA/LUAEditorContextMessages.h>
 #include <Source/LUA/LUAEditorBreakpointWidget.hxx>
+#include <Source/LUA/LUAEditorFindResults.hxx>
 #include <Source/LUA/LUAEditorMainWindow.hxx>
 #include <Source/LUA/LUAEditorPlainTextEdit.hxx>
 
@@ -9,6 +10,8 @@
 #include <Source/LUA/DebugAttachmentButton.hxx>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QLineEdit>
@@ -24,6 +27,7 @@
 #include <QFileSystemModel>
 #include <QTest>
 #include <QTimer>
+#include <algorithm>
 
 namespace
 {
@@ -229,6 +233,54 @@ namespace
         {
             fail("multiple documents or focus failed");
         }
+        // Both tabs have one matching line. Results use the full document
+        // path and must still navigate correctly if its tab was closed.
+        window->OnEditMenuFind();
+        auto* scope = window->findChild<QComboBox*>("searchWhereComboBox");
+        auto* search = window->findChild<QPushButton*>("findAllButton");
+        auto* results = window->GetFindResultsWidget(0);
+        auto* matches = results->Document();
+        auto findAll = [&](int index, int files) {
+            scope->setCurrentIndex(index);
+            search->click();
+            if (!QTest::qWaitFor([&] { return matches->blockCount() > 1; }, 2500)
+                || matches->blockCount() != 1 + 2 * files || !matches->toPlainText().contains(expected + "\""))
+            {
+                fprintf(stderr, "Results: %s\n", qPrintable(matches->toPlainText()));
+                fail("Find All scope or document names");
+            }
+        };
+        find->setText("greeting");
+        findAll(0, 1);
+        findAll(1, 2);
+        window->findChild<QCheckBox*>("regularExpressionCheckBox")->setChecked(true);
+        find->setText("(?=greeting)");
+        findAll(0, 1);
+        find->window()->hide();
+        window->OnFileMenuClose();
+        if (!QTest::qWaitFor([&] { return window->GetAllViews().size() == 1; }, 1500))
+        {
+            fail("close search target");
+        }
+        auto* hit = static_cast<LUAEditor::FindResultsBlockInfo*>(matches->findBlockByNumber(2).userData());
+        if (!hit)
+        {
+            fail("missing search result");
+        }
+        results->ResultSelected(*hit);
+        if (!QTest::qWaitFor([&] {
+            auto* current = window->GetCurrentView();
+            int line = 0, column = 0;
+            if (current)
+            {
+                current->GetCursorPosition(line, column);
+            }
+            return current && QString::fromUtf8(current->m_Info.m_assetId.c_str()) == expected
+                && line == 3 && column == 10;
+        }, 2500))
+        {
+            fail("find result did not reopen the target at the match");
+        }
         fprintf(stderr, "Verified original editor, docks, file IO, highlighting, completion, folding, "
             "breakpoints, indentation, undo, redo, find, replace, settings, folder opening and multiple documents\n");
         window->close();
@@ -385,12 +437,42 @@ namespace
         };
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "persistence")
         {
+            window->OnSettings();
+            auto* preferences = window->findChild<LUAEditor::LUAEditorSettingsDialog*>();
+            auto fields = preferences->findChildren<QLineEdit*>();
+            auto font = std::find_if(fields.cbegin(), fields.cend(), [](QLineEdit* edit) { return edit->text() == "Menlo"; });
+            if (font == fields.cend())
+            {
+                fail("reflected font setting missing");
+            }
+            (*font)->setText("Monaco");
+            (*font)->editingFinished();
+            preferences->findChild<QPushButton*>("applyButton")->click();
+            auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+            wait([&] { return editor->document()->defaultFont().family() == "Monaco" && !view->IsModified(); },
+                "applying editor preferences changed the document or left the old font");
+            preferences->findChild<QPushButton*>("saveCloseButton")->click();
+            window->OnSettings();
+            (*font)->setText("Menlo");
+            (*font)->editingFinished();
+            preferences->findChild<QPushButton*>("cancelButton")->click();
+            window->OnSettings();
+            if ((*font)->text() != "Monaco" || editor->document()->defaultFont().family() != "Monaco" || view->IsModified())
+            {
+                fail("cancel did not restore the saved font");
+            }
+            preferences->findChild<QPushButton*>("cancelButton")->click();
             toggle(8);
             configure({}, R"("saved argument")", "working dir");
             return;
         }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "restored")
         {
+            auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+            if (editor->document()->defaultFont().family() != "Monaco" || view->IsModified())
+            {
+                fail("font not restored in new process");
+            }
             wait([&] { return gutter->HasBreakpoint(8); }, "breakpoint missing after reopening the project");
             trigger("action_continue");
             pause(8);
@@ -400,7 +482,7 @@ namespace
             {
                 fail("run settings were not restored");
             }
-            fprintf(stderr, "Verified breakpoint and project setting persistence across application restarts\n");
+            fprintf(stderr, "Verified editor font, breakpoint and project setting persistence across application restarts\n");
             return;
         }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "chunks")
