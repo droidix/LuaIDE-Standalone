@@ -285,7 +285,7 @@ namespace
         };
         auto watch = [&](const QString& name) {
             auto* model = watches->model();
-            if (!model->setData(model->index(model->rowCount() - 1, 0), name))
+            if (!model->setData(findValue(watches, "<new watch>").siblingAtColumn(0), name))
             {
                 fail("could not add watch");
             }
@@ -348,6 +348,41 @@ namespace
             });
             trigger("actionRunSettings");
         };
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "live")
+        {
+            const auto loop = QFileInfo(script).absolutePath() + "/scripts/loop.lua";
+            LUAEditor::Context_DocumentManagement::Bus::Broadcast(
+                &LUAEditor::Context_DocumentManagement::OnLoadDocument, AZStd::string(loop.toUtf8().constData()), true);
+            focus(loop);
+            trigger("action_continue");
+            auto* attach = window->findChild<LUAEditor::DebugAttachmentButton*>();
+            auto attached = [&] { return attach && attach->isEnabled() && attach->text().contains("ON"); };
+            auto detached = [&] { return attach && attach->isEnabled() && attach->text().contains("OFF"); };
+            wait([&] { return attached() && output->toPlainText().contains("Running until stopped"); }, "loop startup");
+            toggle(6);
+            pause(6);
+            wait([&] { return findValue(locals, "iterations").data().toLongLong() > 0; }, "late breakpoint locals");
+            auto previous = findValue(locals, "iterations").data().toLongLong();
+            toggle(6);
+            trigger("action_continue");
+            wait([&] { return !action("action_stepin")->isEnabled(); }, "resume loop");
+            attach->click();
+            wait(detached, "detach while running");
+            attach->click();
+            wait(attached, "reattach while running");
+            toggle(6);
+            pause(6);
+            wait([&] { return findValue(locals, "iterations").data().toLongLong() > previous; }, "loop did not advance");
+            attach->click();
+            wait(detached, "detach while paused");
+            attach->click();
+            wait(attached, "reattach to a running script with a breakpoint");
+            pause(6);
+            trigger("actionStop");
+            finished();
+            fprintf(stderr, "Verified changing breakpoints, detach and reattach during live execution\n");
+            return;
+        }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "program")
         {
             const QString directory = QFileInfo(script).absolutePath() + "/scripts/";
@@ -358,6 +393,7 @@ namespace
             configure("scripts/program.lua", {}, "working dir");
             toggle(17);
             toggle(5);
+            toggle(21);
             toggle(22);
             toggle(29);
             trigger("action_continue");
@@ -371,16 +407,20 @@ namespace
             }
             watch("total");
             expectNumber(watches, "total", 0);
+            watch("row.info.active");
+            expectValue(watches, "row.info.active", "true");
             trigger("action_stepin");
             pause(10);
             trigger("action_stepin");
             focus(directory + "modules/counter.lua");
             pause(4);
             expectNumber(locals, "delta", 1);
+            expectValue(watches, "row.info.active", "<invalid>");
             trigger("action_stepout");
             focus(program);
             pause(11);
             expectNumber(locals, "nextValue", 4);
+            expectValue(watches, "row.info.active", "true");
             trigger("action_continue");
             pause(5);
             expectNumber(locals, "n", 4);
@@ -392,6 +432,8 @@ namespace
                 fail("recursive call stack");
             }
             toggle(5);
+            trigger("action_continue");
+            pause(21);
             trigger("action_continue");
             pause(22);
             expectNumber(locals, "current", 5);

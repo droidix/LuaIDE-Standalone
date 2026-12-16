@@ -22,6 +22,54 @@ namespace
 
     class DebugApplication final : public AZ::ComponentApplication
     {
+        // Standalone Lua has no game frame loop. Between Lua instructions
+        // give RemoteTools a tick on the VM thread, never on a worker thread.
+        static inline thread_local DebugApplication* s_running = nullptr;
+        AZ::ScriptContext* m_context = nullptr;
+        lua_Hook m_engineHook = nullptr;
+        int m_hookMask = 0;
+        std::chrono::steady_clock::time_point m_nextTick;
+
+        static void Dispatch(lua_State* state, lua_Debug* event)
+        {
+            if (!s_running)
+            {
+                return;
+            }
+            if (event->event == LUA_HOOKCOUNT)
+            {
+                s_running->Poll();
+            }
+            else if (s_running->m_context->GetDebugContext())
+            {
+                s_running->m_engineHook(state, event);
+            }
+        }
+
+        void Poll()
+        {
+            const auto now = std::chrono::steady_clock::now();
+            if (now < m_nextTick)
+            {
+                return;
+            }
+            m_nextTick = now + 5ms;
+            auto* main = m_context->NativeContext();
+            const int top = lua_gettop(main);
+            TickSystem();
+            if (auto* debug = m_context->GetDebugContext())
+            {
+                debug->ProcessDebugCommands();
+            }
+            lua_settop(main, top);
+            // Detach removes the engine hook. Keep processing the transport
+            // so the same running script can be attached again.
+            if (!lua_gethook(main))
+            {
+                lua_sethook(main, Dispatch, m_hookMask, 4096);
+            }
+        }
+
         void RegisterCoreComponents() override
         {
             ComponentApplication::RegisterCoreComponents();
@@ -84,10 +132,29 @@ namespace
             }
             return false;
         }
+
+        int Execute(AZ::ScriptContext& context, int count)
+        {
+            auto* state = context.NativeContext();
+            m_engineHook = lua_gethook(state);
+            if (!m_engineHook)
+            {
+                lua_pushliteral(state, "No Lua debugger hook after attachment");
+                return LUA_ERRRUN;
+            }
+            m_context = &context;
+            m_hookMask = lua_gethookmask(state) | LUA_MASKCOUNT;
+            s_running = this;
+            lua_sethook(state, Dispatch, m_hookMask, 4096);
+            const int result = lua_pcall(state, count, 0, 1);
+            lua_sethook(state, nullptr, 0, 0);
+            s_running = nullptr;
+            return result;
+        }
     };
 }
 
-// ScriptContextDebug owns all Lua hooks, stack recording, inspection and stepping.
+// ScriptContextDebug owns call, return and line hooks, inspection and stepping.
 // Only the runner knows which local chunk was selected on the command line.
 int RunWithDebugger(AZ::ScriptContext& context, int count)
 {
@@ -108,7 +175,7 @@ int RunWithDebugger(AZ::ScriptContext& context, int count)
     int status = LUA_ERRRUN;
     if (app.WaitForDebugger(context))
     {
-        status = lua_pcall(state, count, 0, 1);
+        status = app.Execute(context, count);
     }
     else
     {

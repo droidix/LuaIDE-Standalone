@@ -148,15 +148,11 @@ if(BUILD_TESTING)
     add_dependencies(LuaIDEGuiTests LuaIDERunner)
     target_include_directories(LuaIDEGuiTests PRIVATE "${ide}" "${ide}/Source/LUA")
     target_link_libraries(LuaIDEGuiTests PRIVATE LuaIDEApp Qt6::Test)
-    add_test(NAME editor COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
-        "$<TARGET_FILE:LuaIDEGuiTests>")
-    add_test(NAME debugger COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
-        "$<TARGET_FILE:LuaIDEGuiTests>" debug)
-    add_test(NAME execution COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
-        "$<TARGET_FILE:LuaIDEGuiTests>" execution)
-    add_test(NAME program COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
-        "$<TARGET_FILE:LuaIDEGuiTests>" program)
-    set_tests_properties(editor debugger execution program PROPERTIES RESOURCE_LOCK luaide_port)
+    foreach(test IN ITEMS editor debugger execution program live)
+        add_test(NAME ${test} COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
+            "$<TARGET_FILE:LuaIDEGuiTests>" ${test})
+        set_tests_properties(${test} PROPERTIES RESOURCE_LOCK luaide_port)
+    endforeach()
     add_test(NAME runner COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/runner.py"
         "$<TARGET_FILE:LuaIDERunner>")
 endif()

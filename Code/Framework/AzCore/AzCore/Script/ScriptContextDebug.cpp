@@ -506,7 +506,7 @@ ScriptContextDebug::StackTrace(char* stackOutput, size_t stackOutputSize)
     else
     {
         // get what we can from the call stack trace
-        Internal::LuaStackTrace(m_context.NativeContext(), stackOutput, stackOutputSize);
+        Internal::LuaStackTrace(InspectionState(), stackOutput, stackOutputSize);
     }
 }
 
@@ -556,19 +556,23 @@ ScriptContextDebug::PopCallstack()
 // [8/15/2012]
 //=========================================================================
 OSString
-ScriptContextDebug::DbgValueToString(int valueIndex)
+ScriptContextDebug::DbgValueToString(lua_State* l, int valueIndex)
 {
     // LUA Must execute in the "C" Locale.
     AZ::Locale::ScopedSerializationLocale scopedLocale;
 
-    lua_State* l = m_context.NativeContext();
     int type = lua_type(l, valueIndex);
     switch (type)
     {
     case LUA_TSTRING:
         return lua_tostring(l, valueIndex);
     case LUA_TNUMBER:
-        return OSString::format("%f", lua_tonumber(l, valueIndex));
+        lua_pushvalue(l, valueIndex);
+        {
+            OSString result = lua_tostring(l, -1);
+            lua_pop(l, 1);
+            return result;
+        }
     case LUA_TTABLE:
     case LUA_TFUNCTION:
     case LUA_TLIGHTUSERDATA:
@@ -600,9 +604,7 @@ ScriptContextDebug::DbgValueToString(int valueIndex)
 //=========================================================================
 static ScriptContextDebug::BreakpointId MakeBreakpointId(const char* sourceName, int lineNumber)
 {
-    char buffer[1024];
-    azsnprintf(buffer, AZ_ARRAY_SIZE(buffer), "%d %s", lineNumber, sourceName);
-    return AZStd::string(buffer);
+    return AZStd::string::format("%d %s", lineNumber, sourceName);
 }
 
 //=========================================================================
@@ -619,6 +621,11 @@ void LuaHook(lua_State* l, lua_Debug* ar)
     ScriptContext* sc = reinterpret_cast<ScriptContext*>(lua_touserdata(l, -1));
     ScriptContextDebug* context = sc->GetDebugContext();
     lua_pop(l, 1);
+    if (!context)
+    {
+        // A resumed coroutine can inherit a hook from a detached debugger.
+        return;
+    }
     //
     bool doBreak = false;
     ScriptContextDebug::Breakpoint* bp = nullptr;
@@ -626,8 +633,13 @@ void LuaHook(lua_State* l, lua_Debug* ar)
 
     lua_getinfo(l, "Sunl", ar);
 
-    if (ar->event == LUA_HOOKCALL)
+    if (ar->event == LUA_HOOKCALL || ar->event == LUA_HOOKTAILCALL)
     {
+        if (ar->event == LUA_HOOKTAILCALL && context->m_currentStackLevel >= 0)
+        {
+            context->PopCallstack();
+            --context->m_currentStackLevel;
+        }
         // add to callstack
         if (context->m_isRecordCallstack)
         {
@@ -640,7 +652,7 @@ void LuaHook(lua_State* l, lua_Debug* ar)
 #if LUA_VERSION_NUM >= 502
                 for (int i = 0; i < ar->nparams; ++i)
                 {
-                    cl.m_parameters += context->DbgValueToString(1 + i);
+                    cl.m_parameters += context->DbgValueToString(l, 1 + i);
                     if (i < ar->nparams - 1)
                     {
                         cl.m_parameters += ", ";
@@ -727,7 +739,7 @@ void LuaHook(lua_State* l, lua_Debug* ar)
             }
         }
 
-        if (context->m_isRecordCallstack /*&& !context->m_callstack.empty()*/)
+        if (context->m_isRecordCallstack && !context->m_callstack.empty())
         {
             ScriptContextDebug::CallstackLine& cl = context->m_callstack.back();
             cl.m_lineCalled = ar->currentline;
@@ -752,8 +764,32 @@ void LuaHook(lua_State* l, lua_Debug* ar)
 
     if (doBreak && bp->m_lineNumber > 0)
     {
+        // A debugger can attach in the middle of a call, or resume on a
+        // different coroutine. Recover missing frames from that Lua thread.
+        lua_Debug frame{};
+        const int level = context->m_currentStackLevel;
+        if (context->m_isRecordCallstack && !context->m_isRecordCodeCallstack &&
+            (context->m_callstack.empty() || context->m_callstack.back().m_sourceName != ar->source ||
+             !lua_getstack(l, level, &frame) || lua_getstack(l, level + 1, &frame)))
+        {
+            context->m_callstack.clear();
+            for (int i = 0; i < 128 && lua_getstack(l, i, &frame); ++i)
+            {
+                lua_getinfo(l, "Snl", &frame);
+                auto& line = context->m_callstack.emplace_back();
+                line.m_sourceName = frame.source;
+                line.m_functionType = frame.what;
+                line.m_functionName = frame.name;
+                line.m_lineDefined = frame.linedefined;
+                line.m_lineCalled = frame.currentline;
+            }
+            AZStd::reverse(context->m_callstack.begin(), context->m_callstack.end());
+            context->m_currentStackLevel = static_cast<int>(context->m_callstack.size()) - 1;
+        }
         context->m_luaDebug = ar;
+        context->m_pausedThread = l;
         context->m_breakCallback(context, bp);
+        context->m_pausedThread = nullptr;
         context->m_luaDebug = nullptr;
     }
 }
@@ -770,14 +806,14 @@ ScriptContextDebug::EnumLocals(EnumLocalCallback& cb)
 
     if (cb && m_luaDebug)
     {
-        lua_State* l = m_context.NativeContext();
+        lua_State* l = InspectionState();
         int local = 1;
         const char* name;
-        ScriptDataContext dc;
         while ((name = lua_getlocal(l, m_luaDebug, local)) != nullptr)
         {
             if (name[0] != '(') // skip temporary variables
             {
+                ScriptDataContext dc; // Pop each inspected value before requesting the next one.
                 dc.SetInspect(l, lua_gettop(l));
                 if (!cb(name, dc))
                 {
@@ -909,7 +945,7 @@ ScriptContextDebug::ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bo
     // LUA Must execute in the "C" Locale.
     AZ::Locale::ScopedSerializationLocale scopedLocale;
 
-    lua_State* l = m_context.NativeContext();
+    lua_State* l = InspectionState();
     int valueType = lua_type(l, -1);
     value.m_type = static_cast<char>(valueType);
     value.m_flags = isReadOnly ? DebugValue::FLAG_READ_ONLY : 0;
@@ -925,7 +961,7 @@ ScriptContextDebug::ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bo
     } break;
     case LUA_TNUMBER:
     {
-        value.m_value = OSString::format("%f", lua_tonumber(l, -1));
+        value.m_value = DbgValueToString(l, -1);
         value.m_flags |= isReadOnly ? 0 : DebugValue::FLAG_ALLOW_TYPE_CHANGE;
     } break;
     case LUA_TBOOLEAN:
@@ -1097,7 +1133,7 @@ ScriptContextDebug::WriteValue(const DebugValue& value, const char* valueName, i
     // LUA Must execute in the "C" Locale.
     AZ::Locale::ScopedSerializationLocale scopedLocale;
 
-    lua_State* l = m_context.NativeContext();
+    lua_State* l = InspectionState();
     int valueTableIndex = -1;
     if (valueName[0] == '[')
     {
@@ -1136,7 +1172,10 @@ ScriptContextDebug::WriteValue(const DebugValue& value, const char* valueName, i
     } break;
     case LUA_TNUMBER:
     {
-        lua_pushnumber(l, static_cast<lua_Number>(strtod(value.m_value.c_str(), nullptr)));
+        if (!lua_stringtonumber(l, value.m_value.c_str()))
+        {
+            return;
+        }
         if (localIndex != -1)
         {
             lua_setlocal(l, m_luaDebug, localIndex);
@@ -1366,6 +1405,19 @@ ScriptContextDebug::WriteValue(const DebugValue& value, const char* valueName, i
 // GetValue
 // [8/15/2012]
 //=========================================================================
+// Evaluate a watch lookup in a protected call. An out-of-scope name or
+// a throwing __index must not unwind the debug agent's breakpoint loop.
+static bool ReadWatchField(lua_State* l)
+{
+    lua_pushcfunction(l, [](lua_State* state) -> int
+    {
+        lua_gettable(state, 1);
+        return 1;
+    });
+    lua_insert(l, -3); // function, object, key
+    return lua_pcall(l, 2, 1, 0) == LUA_OK;
+}
+
 bool
 ScriptContextDebug::GetValue(DebugValue& value)
 {
@@ -1396,7 +1448,7 @@ ScriptContextDebug::GetValue(DebugValue& value)
         }
     }
 
-    lua_State* l = m_context.NativeContext();
+    lua_State* l = InspectionState();
 
     if (isCheckLocals && m_luaDebug)
     {
@@ -1422,8 +1474,9 @@ ScriptContextDebug::GetValue(DebugValue& value)
         // if we found the value call the full get function (with metamethods so we can load properties)
         // since we return true or false overwrite the error to catch if variable doesn't exist
         ScriptErrorCatcher errorHandler(&m_context);
-        lua_getglobal(l, name);
-        if (errorHandler.m_numErrors)
+        lua_pushglobaltable(l);
+        lua_pushstring(l, name);
+        if (!ReadWatchField(l) || errorHandler.m_numErrors)
         {
             lua_pop(l, 1);
             return false;
@@ -1436,27 +1489,16 @@ ScriptContextDebug::GetValue(DebugValue& value)
     for (const auto& token : tokens)
     {
         // Attempt to convert token to a number
-        long number = strtol(token.c_str(), nullptr, 10);
-        if (number != 0 || strncmp("0", token.c_str(), 1) == 0)
-        {
-            lua_pushnumber(l, static_cast<lua_Number>(number));
-        }
-        else
+        if (!lua_stringtonumber(l, token.c_str()))
         {
             lua_pushlstring(l, token.c_str(), token.length());
         }
 
         // Attempt to read sub-element from table/userdata
-        lua_gettable(l, -2); // Specifically not lua_rawget so that __index methods still work
-        if (lua_isnil(l, -1))
+        if (!ReadWatchField(l) || lua_isnil(l, -1))
         {
-            lua_pop(l, 2);
+            lua_pop(l, 1);
             return false;
-        }
-        else
-        {
-            // Remove original value, ensuring the only value on the stack is the current element
-            lua_remove(l, -2);
         }
     }
 
@@ -1542,7 +1584,7 @@ ScriptContextDebug::SetValue(const DebugValue& sourceValue)
         }
     }
 
-    lua_State* l = m_context.NativeContext();
+    lua_State* l = InspectionState();
 
     if (isCheckLocals && m_luaDebug)
     {

@@ -580,7 +580,11 @@ namespace AzFramework
                 {
                     ScriptDebugGetValueResult response;
                     response.m_value.m_name = request->m_context;
-                    dbgContext->GetValue(response.m_value);
+                    if (m_executionState != SDA_STATE_PAUSED || !dbgContext->GetValue(response.m_value))
+                    {
+                        response.m_value.m_value = "<invalid>";
+                        response.m_value.m_flags = AZ::ScriptContextDebug::DebugValue::FLAG_READ_ONLY;
+                    }
                     RemoteToolsInterface::Get()->SendRemoteToolsMessage(sender, response);
                     // StepOver
                 }

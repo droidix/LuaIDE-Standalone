@@ -89,14 +89,16 @@ namespace AZ
         void                EnableDebugCmdProcess(ProcessDebugCmdCallback& cb)  { m_processDebugCmdCallback = cb; }
         void                DisableDebugCmdProcess()                            { m_processDebugCmdCallback = nullptr; }
         /**
-         * You MUST can this function from a safe context (when a script is not running) to allow the debugger to execute actions on the script.
+         * Call from the owning script thread at a safe point outside breakpoint handling.
          * You are not required to call this, but then you will be able to debug only from within "break points" callback.
          */
         inline void         ProcessDebugCommands()
         {
             if (m_processDebugCmdCallback)
             {
-                m_processDebugCmdCallback(this);
+                // Detach may destroy the context and its stored callback.
+                auto process = m_processDebugCmdCallback;
+                process(this);
             }
         }
 
@@ -191,7 +193,7 @@ namespace AZ
         typedef AZStd::vector<const void*, OSStdAllocator> VoidPtrArray;
 
         /// Converts a value (in the current value list - LUA stack in lua's case).
-        OSString            DbgValueToString(int valueIndex);
+        OSString            DbgValueToString(lua_State* l, int valueIndex);
 
         void                ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bool isReadOnly = false);
         void                WriteValue(const DebugValue& value, const char* valueName, int localIndex, int tableIndex, int userDataStackIndex);
@@ -200,6 +202,8 @@ namespace AZ
         // TODO derive from the base class
         friend void LuaHook(lua_State*, lua_Debug*);
         lua_Debug*          m_luaDebug;
+        lua_State*          m_pausedThread = nullptr;
+        lua_State*          InspectionState() { return m_pausedThread ? m_pausedThread : m_context.NativeContext(); }
 #endif
         int                     m_currentStackLevel;    ///< Current stack level 0..N
         int                     m_stepStackLevel;       ///< -1 if no step event, otherwise a stack level where we should stop.
