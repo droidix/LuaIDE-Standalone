@@ -15,6 +15,7 @@
 #include <AzCore/Console/Console.h>
 #include <AzCore/Console/ILogger.h>
 
+#if AZ_TRAIT_USE_OPENSSL
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 #include <openssl/rand.h>
@@ -23,10 +24,9 @@
 #define OPENSSL_THREAD_DEFINES
 #include <openssl/opensslconf.h>
 
-#if defined(OPENSSL_THREADS)
-//  thread support enabled
-#elif AZ_TRAIT_USE_OPENSSL
+#if !defined(OPENSSL_THREADS)
 #   error OpenSSL threading support is not enabled
+#endif
 #endif
 
 namespace AzNetworking
@@ -601,11 +601,13 @@ namespace AzNetworking
 #endif
     }
 
+#if AZ_TRAIT_USE_OPENSSL
     bool SslErrorIsWouldBlock(int32_t errorCode)
     {
         return (errorCode == SSL_ERROR_WANT_READ)
             || (errorCode == SSL_ERROR_WANT_WRITE);
     }
+#endif
 
     uint32_t CryptoRand32()
     {

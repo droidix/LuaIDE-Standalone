@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 project(LuaIDE VERSION 1.0.0 LANGUAGES C CXX)
 if(NOT APPLE OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
-    message(FATAL_ERROR "The bundled Qt and OpenSSL package pins currently target macOS arm64.")
+    message(FATAL_ERROR "The Qt package pin currently targets macOS arm64.")
 endif()
 enable_language(OBJCXX)
 set(CMAKE_CXX_STANDARD 20)
@@ -54,7 +54,7 @@ az_library(AzNetworking)
 upstream_files(AzNetworking "${framework}/AzNetworking/AzNetworking/aznetworking_files.cmake"
     "${framework}/AzNetworking/Platform/Mac/platform_mac_files.cmake")
 az_packets(AzNetworking "${framework}/AzNetworking" AzNetworking/AutoGen CorePackets)
-target_link_libraries(AzNetworking PUBLIC AzCore OpenSSL)
+target_link_libraries(AzNetworking PUBLIC AzCore)
 
 az_library(AzFramework)
 target_sources(AzFramework PRIVATE

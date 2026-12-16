@@ -28,16 +28,9 @@ archive(zstd "https://github.com/meta/zstd/archive/refs/tags/v1.6.0.tar.gz"
     289bb207935e5b4f241239f9832e665fa6b9636c3f87f479e125371e13842b8e)
 archive(qt "https://prod.packages.o3debinaries.org/qt-6.12.0-rev3-mac-arm64.tar.xz"
     854e6e06d8badf260f55472fb5118ee9f9ac2843f832eb2fab893755996df54d)
-archive(openssl "https://prod.packages.o3debinaries.org/OpenSSL-4.1.1-rev3-mac-a64.tar.xz"
-    e00f1c655fea465507f54a772b3761634b84833762c3cc6c9783a4dbde07fb8d)
 
 list(PREPEND CMAKE_PREFIX_PATH "${qt_SOURCE_DIR}/qt")
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Svg SvgWidgets Xml)
-
-add_library(OpenSSL INTERFACE)
-target_include_directories(OpenSSL SYSTEM INTERFACE "${openssl_SOURCE_DIR}/OpenSSL/include")
-target_link_libraries(OpenSSL INTERFACE "${openssl_SOURCE_DIR}/OpenSSL/lib/libssl.a"
-    "${openssl_SOURCE_DIR}/OpenSSL/lib/libcrypto.a" "-framework Security")
 
 set(thirdparty "${PROJECT_SOURCE_DIR}/Code/3rdParty")
 foreach(dep IN ITEMS zlib zstd mimalloc lua)

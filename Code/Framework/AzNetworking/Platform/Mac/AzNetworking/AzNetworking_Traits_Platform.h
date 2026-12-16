@@ -12,6 +12,7 @@
 #define AZ_TRAIT_OS_USE_MACH 1
 #define AZ_TRAIT_USE_SOCKET_SERVER_EPOLL 0
 #define AZ_TRAIT_USE_SOCKET_SERVER_SELECT 1
-#define AZ_TRAIT_USE_OPENSSL 1
+// Standalone RemoteTools uses the upstream plain TCP transport on loopback.
+#define AZ_TRAIT_USE_OPENSSL 0
 #define AZ_TRAIT_NEEDS_HTONLL 0
 
