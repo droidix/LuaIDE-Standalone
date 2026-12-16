@@ -67,7 +67,7 @@ namespace LUAEditor
         auto* layout = new QVBoxLayout(this);
         layout->addWidget(m_gui->propertyEditor);
 
-        auto* hlayout = new QHBoxLayout(this);
+        auto* hlayout = new QHBoxLayout();
         hlayout->addWidget(m_gui->applyButton);
         hlayout->addItem(new QSpacerItem(1, 1, QSizePolicy::Expanding, QSizePolicy::Fixed));
         hlayout->addWidget(m_gui->saveButton);

@@ -8,11 +8,13 @@
 
 #pragma once
 
+#ifndef Q_MOC_RUN
 #include <AzCore/base.h>
 #include <Source/LUA/LUAEditorStyleMessages.h>
 
 #include <QStringListModel>
 #include <QRegularExpression>
+#endif
 
 
 namespace LUAEditor

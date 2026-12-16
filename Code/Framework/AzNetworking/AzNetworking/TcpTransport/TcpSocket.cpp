@@ -151,7 +151,7 @@ namespace AzNetworking
         // Handle binding
         sockaddr_in hints;
         hints.sin_family = AF_INET;
-        hints.sin_addr.s_addr = INADDR_ANY;
+        hints.sin_addr.s_addr = htonl(INADDR_LOOPBACK); // Standalone LuaIDE only hosts local targets.
         hints.sin_port = htons(port);
 
         if (::bind(aznumeric_cast<int32_t>(m_socketFd), (const sockaddr*)&hints, sizeof(hints)) != 0)

@@ -26,7 +26,6 @@
 #include <AzToolsFramework/SourceControl/SourceControlAPI.h>
 #include <AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkAPI.h>
 #include <AzCore/Component/TickBus.h>
-#include <AzFramework/Asset/AssetSystemBus.h>
 #include <AzFramework/Network/IRemoteTools.h>
 #include <AzCore/Script/ScriptTimePoint.h>
 #include <QStandardItem>
@@ -70,7 +69,6 @@ namespace LUAEditor
         , private LUATargetContextRequestMessages::Handler
         , private LUAStackRequestMessages::Handler
         , private HighlightedWords::Handler
-        , private AzFramework::AssetSystemInfoBus::Handler
     {
         friend class ContextFactory;
     public:
@@ -90,7 +88,6 @@ namespace LUAEditor
         void Deactivate() override;
         //////////////////////////////////////////////////////////////////////////
 
-        static void GetRequiredServices(AZ::ComponentDescriptor::DependencyArrayType& required);
 
         //////////////////////////////////////////////////////////////////////////
         // EditorFramework::CoreMessageBus::Handler
@@ -98,9 +95,6 @@ namespace LUAEditor
         //////////////////////////////////////////////////////////////////////////
 
         //////////////////////////////////////////////////////////////////////////
-        // AzToolsFramework::AssetSystemInfoBus::Handler
-        void AssetCompilationSuccess(const AZStd::string& assetPath) override;
-        void AssetCompilationFailed(const AZStd::string& assetPath) override;
         //////////////////////////////////////////////////////////////////////////
 
 
@@ -259,9 +253,6 @@ namespace LUAEditor
         virtual void AssetOpenRequested(const AZStd::string& assetId, bool errorOnNotFound);
         void OpenAssetByPhysicalPath(const char* physicalPath);
 
-        void ProcessFailedAssetMessages();
-        AZStd::mutex m_failedAssetMessagesMutex; // protects m_failedAssets from draining and adding entries into it from different threads at the same time
-        AZStd::queue<AZStd::string> m_failedAssets;
 
         // the asset manager will invoke this when the user indicates they want to make a new asset of a given type.
         //virtual void AssetNewRequested(const AzToolsFramework::RegisteredAssetType& descriptor);
@@ -278,7 +269,6 @@ namespace LUAEditor
         void PerforceStatResponseCallback(bool success, const AzToolsFramework::SourceControlFileInfo& fileInfo, const AZStd::string& assetId);
         void PerforceRequestEditCallback(bool success, const AzToolsFramework::SourceControlFileInfo& fileInfo, const AZStd::string& assetId);
 
-        bool IsLuaAsset(const AZStd::string& assetPath);
 
         DocumentInfoMap m_documentInfoMap;
 

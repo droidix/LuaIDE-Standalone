@@ -23,7 +23,6 @@
 #include <AzFramework/Script/ScriptDebugMsgReflection.h>
 #include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
 
-#include <AzToolsFramework/API/EditorAssetSystemAPI.h>
 
 
 namespace LUADebugger
@@ -325,11 +324,7 @@ namespace LUADebugger
     {
         // register a breakpoint.
 
-        // Debug name will be the full, absolute path, so convert it to the relative path
-        AZStd::string relativePath = debugName;
-        AzToolsFramework::AssetSystemRequestBus::Broadcast(
-            &AzToolsFramework::AssetSystemRequestBus::Events::GetRelativeProductPathFromFullSourceOrProductPath, debugName, relativePath);
-        relativePath = "@" + relativePath;
+        const AZStd::string relativePath = "@" + debugName;
 
         AzFramework::RemoteToolsEndpointInfo targetInfo;
         if (m_remoteTools && GetDesiredTarget(targetInfo))
@@ -344,11 +339,7 @@ namespace LUADebugger
     {
         // remove a breakpoint.
 
-        // Debug name will be the full, absolute path, so convert it to the relative path
-        AZStd::string relativePath = debugName;
-        AzToolsFramework::AssetSystemRequestBus::Broadcast(
-            &AzToolsFramework::AssetSystemRequestBus::Events::GetRelativeProductPathFromFullSourceOrProductPath, debugName, relativePath);
-        relativePath = "@" + relativePath;
+        const AZStd::string relativePath = "@" + debugName;
 
         AzFramework::RemoteToolsEndpointInfo targetInfo;
         if (m_remoteTools && GetDesiredTarget(targetInfo))

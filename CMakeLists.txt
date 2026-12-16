@@ -1,0 +1,134 @@
+cmake_minimum_required(VERSION 3.28)
+project(LuaIDE VERSION 1.0.0 LANGUAGES C CXX)
+if(NOT APPLE OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+    message(FATAL_ERROR "The bundled Qt and OpenSSL package pins currently target macOS arm64.")
+endif()
+enable_language(OBJCXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_OBJCXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_AUTOGEN_PARALLEL 3)
+set_property(GLOBAL PROPERTY JOB_POOLS compile=5)
+set(CMAKE_JOB_POOL_COMPILE compile)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+include(cmake/Dependencies.cmake)
+
+# Use the O3DE profile facilities even for optimized binaries. The game
+# Release configuration compiles out services required by the debugger.
+add_compile_definitions(AZ_MONOLITHIC_BUILD AZ_PROFILE_BUILD _PROFILE
+    AZ_ENABLE_DEBUG_TOOLS AZ_ENABLE_TRACING AZ_BUILD_CONFIGURATION_TYPE="profile"
+    ALLOW_SETTINGS_REGISTRY_DEVELOPMENT_OVERRIDES=0 O3DE_STARTUP_CFG_FILE_CHECK_OVERRIDE=0)
+add_compile_options(-Wno-deprecated-declarations -Wno-deprecated-volatile
+    -Wno-deprecated-enum-enum-conversion -Wno-unknown-warning-option)
+add_link_options(-Wl,-dead_strip)
+set(framework "${PROJECT_SOURCE_DIR}/Code/Framework")
+function(upstream_files target)
+    foreach(list IN LISTS ARGN)
+        get_filename_component(dir "${list}" DIRECTORY)
+        include("${list}")
+        list(TRANSFORM FILES PREPEND "${dir}/")
+        target_sources(${target} PRIVATE ${FILES})
+    endforeach()
+endfunction()
+
+function(az_library target)
+    set(root "${framework}/${target}")
+    add_library(${target} STATIC)
+    target_include_directories(${target} PUBLIC "${root}" "${root}/Platform/Common" "${root}/Platform/Mac")
+endfunction()
+
+az_library(AzCore)
+upstream_files(AzCore "${framework}/AzCore/AzCore/azcore_files.cmake"
+    "${framework}/AzCore/AzCore/std/azstd_files.cmake" "${framework}/AzCore/Platform/Mac/platform_mac_files.cmake")
+foreach(allocator OSAllocator PoolAllocator SystemAllocator)
+    set_source_files_properties("${framework}/AzCore/AzCore/Memory/${allocator}.cpp" PROPERTIES COMPILE_DEFINITIONS O3DE_STACK_CAPTURE_DEPTH=3)
+endforeach()
+target_link_libraries(AzCore PUBLIC lua cityhash rapid zlib zstd "-framework AppKit" "-framework Foundation" PRIVATE mimalloc)
+target_precompile_headers(AzCore PRIVATE
+    "$<$<COMPILE_LANGUAGE:CXX>:<AzCore/Component/Component.h$<ANGLE-R>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<AzCore/Serialization/SerializeContext.h$<ANGLE-R>>")
+
+include(cmake/Packets.cmake)
+az_library(AzNetworking)
+upstream_files(AzNetworking "${framework}/AzNetworking/AzNetworking/aznetworking_files.cmake"
+    "${framework}/AzNetworking/Platform/Mac/platform_mac_files.cmake")
+az_packets(AzNetworking "${framework}/AzNetworking" AzNetworking/AutoGen CorePackets)
+target_link_libraries(AzNetworking PUBLIC AzCore OpenSSL)
+
+az_library(AzFramework)
+target_sources(AzFramework PRIVATE
+    Code/Framework/AzFramework/AzFramework/IO/LocalFileIO.cpp
+    Code/Framework/AzFramework/Platform/Common/UnixLike/AzFramework/IO/LocalFileIO_UnixLike.cpp
+    Code/Framework/AzFramework/AzFramework/Script/ScriptDebugAgentBus.cpp
+    Code/Framework/AzFramework/AzFramework/Script/ScriptDebugMsgReflection.cpp
+    Code/Framework/AzFramework/AzFramework/Script/ScriptRemoteDebugging.cpp)
+target_link_libraries(AzFramework PUBLIC AzNetworking)
+
+set(remote "${PROJECT_SOURCE_DIR}/Gems/RemoteTools/Code")
+add_library(RemoteTools STATIC "${remote}/Source/RemoteToolsSystemComponent.cpp"
+    "${remote}/Source/Utilities/RemoteToolsJoinThread.cpp")
+target_include_directories(RemoteTools PUBLIC "${remote}/Source")
+az_packets(RemoteTools "${remote}" Source/AutoGen RemoteTools)
+target_link_libraries(RemoteTools PUBLIC AzFramework)
+
+function(az_ui target root)
+    set_target_properties(${target} PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON
+        AUTOUIC_SEARCH_PATHS "${root}")
+endfunction()
+az_library(AzQtComponents)
+upstream_files(AzQtComponents "${framework}/AzQtComponents/AzQtComponents/azqtcomponents_files.cmake"
+    "${framework}/AzQtComponents/AzQtComponents/Platform/Mac/platform_mac_files.cmake")
+az_ui(AzQtComponents "${framework}/AzQtComponents")
+target_include_directories(AzQtComponents PRIVATE "${framework}/AzQtComponents/AzQtComponents")
+target_link_libraries(AzQtComponents PUBLIC Qt6::Widgets Qt6::Svg Qt6::SvgWidgets Qt6::Xml AzFramework)
+
+az_library(AzToolsFramework)
+set(tools "${framework}/AzToolsFramework/AzToolsFramework")
+file(GLOB_RECURSE tools_ui CONFIGURE_DEPENDS "${tools}/UI/*.cpp" "${tools}/UI/*.h" "${tools}/UI/*.hxx")
+target_sources(AzToolsFramework PRIVATE "${tools}/API/ToolsApplicationAPI.cpp" ${tools_ui} "${tools}/SourceControl/LocalFileSCComponent.cpp")
+target_compile_definitions(AzToolsFramework PUBLIC LUAIDE_RPE_ONLY)
+az_ui(AzToolsFramework "${framework}/AzToolsFramework")
+target_link_libraries(AzToolsFramework PUBLIC AzQtComponents RemoteTools)
+
+# The Color metatype must precede any moc use of QVariant::fromValue.
+set_source_files_properties("${PROJECT_BINARY_DIR}/AzQtComponents_autogen/mocs_compilation.cpp"
+    PROPERTIES COMPILE_OPTIONS "-include;AzQtComponents/Components/Widgets/ColorPicker/QtMetaTypes.h")
+
+set(ide "${PROJECT_SOURCE_DIR}/Code/Tools/LuaIDE")
+add_library(LuaIDEApp OBJECT)
+include("${ide}/lua_ide_files.cmake")
+list(FILTER FILES EXCLUDE REGEX "AssetDatabaseLocationListener")
+list(TRANSFORM FILES PREPEND "${ide}/")
+target_sources(LuaIDEApp PRIVATE ${FILES} "${tools}/UI/LegacyFramework/Resources/sharedResources.qrc"
+    "${tools}/UI/PropertyEditor/Resources/Icons.qrc")
+target_include_directories(LuaIDEApp PRIVATE "${ide}" "${ide}/Source/Editor" "${ide}/Source/LUA")
+target_compile_definitions(LuaIDEApp PRIVATE STANDALONETOOLS_ENABLE_LUA_IDE)
+az_ui(LuaIDEApp "${ide}")
+target_link_libraries(LuaIDEApp PUBLIC AzToolsFramework)
+
+add_executable(LuaIDE MACOSX_BUNDLE)
+target_link_libraries(LuaIDE PRIVATE LuaIDEApp)
+set_target_properties(LuaIDE PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER org.o3de.luaide
+    MACOSX_BUNDLE_BUNDLE_NAME LuaIDE MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Test)
+    add_executable(LuaIDEGuiTests tests/GuiTests.cpp)
+    target_include_directories(LuaIDEGuiTests PRIVATE "${ide}" "${ide}/Source/LUA")
+    target_link_libraries(LuaIDEGuiTests PRIVATE LuaIDEApp Qt6::Test)
+    add_test(NAME editor COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
+        "$<TARGET_FILE:LuaIDEGuiTests>")
+endif()
+
+function(copy_streamer_settings target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target}>/Registry"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${PROJECT_SOURCE_DIR}/Registry/streamer.setreg" "$<TARGET_FILE_DIR:${target}>/Registry")
+endfunction()
+copy_streamer_settings(LuaIDE)
+if(BUILD_TESTING)
+    copy_streamer_settings(LuaIDEGuiTests)
+endif()

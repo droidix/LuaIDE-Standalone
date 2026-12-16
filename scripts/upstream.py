@@ -17,7 +17,7 @@ def tree(repository, ref):
 
 
 def imported_paths():
-    for folder in ('Code', 'Gems'):
+    for folder in ('Code', 'Gems', 'Registry'):
         for path in (ROOT / folder).rglob('*'):
             if path.is_file():
                 yield path.relative_to(ROOT).as_posix()

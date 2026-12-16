@@ -183,7 +183,7 @@ namespace AzToolsFramework
     void Framework::Run()
     {
         pApplication->setOrganizationName("O3DE");
-        pApplication->setApplicationName("O3DE Editor");
+        pApplication->setApplicationName("LuaIDE");
 
         bool GUIMode = true;
         LegacyFramework::FrameworkApplicationMessages::Bus::BroadcastResult(GUIMode,
@@ -237,16 +237,13 @@ namespace AzToolsFramework
 
                 if (success)
                 {
-                    QString errorString = file.errorString();
-                    AZ_TracePrintf("UIFramework", "\nError: %s\n", errorString.toStdString().c_str());
-
                     QString styleSheet = QLatin1String(file.readAll());
                     pApplication->setStyleSheet(styleSheet);
                 }
                 else
                 {
                     QString errorString = file.errorString();
-                    AZ_Error("UIFramework", true, "Error Loading StyleSheet: %s", errorString.toStdString().c_str());
+                    AZ_Error("UIFramework", false, "Error Loading StyleSheet: %s", errorString.toStdString().c_str());
                 }
             }
         }

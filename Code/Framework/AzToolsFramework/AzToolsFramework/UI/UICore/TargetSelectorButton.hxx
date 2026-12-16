@@ -12,7 +12,9 @@
 
 #include <AzCore/base.h>
 #include <AzCore/Memory/SystemAllocator.h>
+#ifndef Q_MOC_RUN
 #include <AzFramework/Network/IRemoteTools.h>
+#endif
 
 #include <QPushButton>
 #include <QWidgetAction>

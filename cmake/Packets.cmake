@@ -1,0 +1,26 @@
+# Generate the original AzNetworking packet implementations and dispatcher.
+function(az_packets target base dir prefix)
+    set(templates "${framework}/AzNetworking/AzNetworking/AutoGen")
+    set(output "${PROJECT_BINARY_DIR}/generated/${target}")
+    set(inputs "${base}/${dir}/${prefix}.AutoPackets.xml")
+    set(names AutoPackets_Header AutoPackets_Inline AutoPackets_Source)
+    if(target STREQUAL "RemoteTools")
+        list(APPEND names AutoPacketDispatcher_Header AutoPacketDispatcher_Inline)
+    endif()
+    foreach(name IN LISTS names)
+        list(APPEND inputs "${templates}/${name}.jinja")
+        string(REPLACE "_Header" ".h" ext "${name}")
+        string(REPLACE "_Inline" ".inl" ext "${ext}")
+        string(REPLACE "_Source" ".cpp" ext "${ext}")
+        list(APPEND outputs "${output}/${dir}/${prefix}.${ext}")
+        list(APPEND rules "*.AutoPackets.xml,${name}.jinja,$path/$fileprefix.${ext}")
+    endforeach()
+    set(generator "${PROJECT_SOURCE_DIR}/cmake/AzAutoGen.py")
+    file(GENERATE OUTPUT "${output}/inputs.txt" CONTENT "${inputs}")
+    add_custom_command(OUTPUT ${outputs}
+        COMMAND Python3::Interpreter "${generator}" ${target} "${output}/cache"
+            "${output}" "${base}" "${output}/inputs.txt" "${rules}"
+        DEPENDS ${inputs} "${generator}" "${output}/inputs.txt" VERBATIM)
+    target_sources(${target} PRIVATE ${outputs})
+    target_include_directories(${target} PUBLIC "${output}")
+endfunction()

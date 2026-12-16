@@ -14,7 +14,7 @@
 #include <AzCore/UserSettings/UserSettingsComponent.h>
 #include <AzCore/std/containers/array.h>
 #include <AzFramework/API/ApplicationAPI.h>
-#include <AzFramework/Asset/AssetCatalogComponent.h>
+#include <RemoteToolsSystemComponent.h>
 #include <AzFramework/Network/IRemoteTools.h>
 #include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
 #include <AzFramework/StringFunc/StringFunc.h>
@@ -43,6 +43,7 @@ namespace StandaloneTools
         RegisterComponentDescriptor(LegacyFramework::IPCComponent::CreateDescriptor());
 
         RegisterComponentDescriptor(AzNetworking::NetworkingSystemComponent::CreateDescriptor());
+        RegisterComponentDescriptor(RemoteTools::RemoteToolsSystemComponent::CreateDescriptor());
 
         RegisterComponentDescriptor(AZ::UserSettingsComponent::CreateDescriptor());
 
@@ -55,12 +56,8 @@ namespace StandaloneTools
     {
         LegacyFramework::Application::CreateSystemComponents();
 
-        // AssetCatalogComponent was moved to the Application Entity to fulfil service requirements.
-        EnsureComponentRemoved(AzFramework::AssetCatalogComponent::RTTI_Type());
-
-        // Networking lives on the system entity so gem system components that require the NetworkingService
-        // (e.g. MultiplayerCompression, which provides the TCP compressor used by RemoteTools) can be activated.
         EnsureComponentCreated(AzNetworking::NetworkingSystemComponent::RTTI_Type());
+        EnsureComponentCreated(RemoteTools::RemoteToolsSystemComponent::RTTI_Type());
     }
 
     void BaseApplication::CreateApplicationComponents()

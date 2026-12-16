@@ -21,19 +21,12 @@
 #include <AzCore/std/delegate/delegate.h>
 #include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
 #include <AzFramework/StringFunc/StringFunc.h>
-#include <AzToolsFramework/AssetBrowser/AssetBrowserBus.h>
-#include <AzToolsFramework/AssetBrowser/AssetBrowserFilterModel.h>
-#include <AzToolsFramework/AssetBrowser/AssetBrowserModel.h>
-#include <AzToolsFramework/AssetBrowser/AssetSelectionModel.h>
-#include <AzToolsFramework/AssetBrowser/Entries/SourceAssetBrowserEntry.h>
-#include <AzToolsFramework/AssetBrowser/Views/AssetBrowserTreeView.h>
 #include <AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkAPI.h>
 #include <AzToolsFramework/UI/LegacyFramework/CustomMenus/CustomMenusAPI.h>
 #include <AzToolsFramework/UI/LegacyFramework/MainWindowSavedState.h>
 #include <AzToolsFramework/UI/UICore/ProgressShield.hxx>
 #include <AzToolsFramework/UI/UICore/SaveChangesDialog.hxx>
 #include <AzToolsFramework/UI/UICore/TargetSelectorButton.hxx>
-#include <AzToolsFramework/UI/UICore/WidgetHelpers.h>
 #include <Source/LUA/LUAEditorDebuggerMessages.h>
 #include <Source/LUA/TargetContextButton.hxx>
 
@@ -50,21 +43,24 @@
 #include <AzCore/Component/ComponentApplicationBus.h>
 #include <AzQtComponents/Components/FilteredSearchWidget.h>
 #include <AzQtComponents/Components/StyleManager.h>
-#include <Source/AssetDatabaseLocationListener.h>
 #include <Source/LUA/ui_LUAEditorMainWindow.h>
 
 #include <QBoxLayout>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
+#include <QSettings>
 #include <QLabel>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QString>
 #include <QTimer>
 
 void initSharedResources()
 {
     Q_INIT_RESOURCE(sharedResources);
+    Q_INIT_RESOURCE(resources);
+    Q_INIT_RESOURCE(img_resources);
 }
 
 namespace
@@ -99,6 +95,7 @@ namespace LUAEditor
         //m_currentTabContextMenuUUID = AZ::Uuid::CreateNull();
         m_gui = azcreate(Ui::LUAEditorMainWindow, ());
         m_gui->setupUi(this);
+        SetupLuaFilesPanel();
         setAcceptDrops(true);
         m_bIgnoreFocusRequests = false;
         m_bAutocompleteEnabled = true; // the default
@@ -379,112 +376,63 @@ namespace LUAEditor
 
         azdestroy(m_gui);
 
-        delete m_assetDatabaseListener;
-        m_assetDatabaseListener = nullptr;
     }
 
     void LUAEditorMainWindow::SetupLuaFilesPanel()
     {
-        if (m_assetDatabaseListener != nullptr)
-        {
-            // We have already setup the panel, so nothing to do
-            return;
-        }
-
-        AZStd::string cacheRoot;
-        bool cacheRootFound = false;
-        AzToolsFramework::AssetSystemRequestBus::BroadcastResult(cacheRootFound, &AzToolsFramework::AssetSystemRequestBus::Events::GetAbsoluteAssetDatabaseLocation, cacheRoot);
-        if (!cacheRootFound)
+        if (m_fileModel)
         {
             return;
         }
 
-        m_assetDatabaseListener = new AssetDatabaseLocationListener();
-        m_assetDatabaseListener->Init(cacheRoot.c_str());
-        AZ::Data::AssetCatalogRequestBus::Broadcast(&AZ::Data::AssetCatalogRequests::StartMonitoringAssets);
-
-        // Get the asset browser model
-        AzToolsFramework::AssetBrowser::AssetBrowserModel* assetBrowserModel = nullptr;
-        AzToolsFramework::AssetBrowser::AssetBrowserComponentRequestBus::BroadcastResult(assetBrowserModel, &AzToolsFramework::AssetBrowser::AssetBrowserComponentRequests::GetAssetBrowserModel);
-        AZ_Assert(assetBrowserModel, "Failed to get filebrowser model");
-
-        // Hook up the data set to the tree view
-        m_filterModel = aznew AzToolsFramework::AssetBrowser::AssetBrowserFilterModel(this);
-        m_filterModel->setSourceModel(assetBrowserModel);
-
-        // Delay the setting of the filter until everything can be initialized
-        QTimer::singleShot(1000, [this]()
+        m_fileModel = new QFileSystemModel(this);
+        m_fileModel->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
+        m_fileModel->setNameFilterDisables(false);
+        m_fileModel->setNameFilters({ "*.lua" });
+        auto* tree = m_gui->m_assetBrowserTreeView;
+        tree->setModel(m_fileModel);
+        for (int column = 1; column < m_fileModel->columnCount(); ++column)
         {
-            m_filterModel->SetFilter(CreateFilter());
-        });
-
-        m_gui->m_assetBrowserTreeView->setModel(m_filterModel);
-
-        m_gui->m_assetBrowserTreeView->SetShowSourceControlIcons(true);
-
-        m_gui->m_assetBrowserTreeView->setSelectionMode(QAbstractItemView::SelectionMode::SingleSelection);
-
-        // Maintains the tree expansion state between runs
-        m_gui->m_assetBrowserTreeView->SetName("LuaIDETreeView");
-
-        connect(m_gui->m_assetBrowserTreeView, &QTreeView::doubleClicked, this, [this](const QModelIndex&)
+            tree->hideColumn(column);
+        }
+        tree->setHeaderHidden(true);
+        connect(tree, &QTreeView::doubleClicked, this, [this](const QModelIndex& index)
         {
-            auto selectedAssets = m_gui->m_assetBrowserTreeView->GetSelectedAssets();
-            if (selectedAssets.size() == 1)
+            if (!m_fileModel->isDir(index))
             {
-                auto selectedAsset = selectedAssets.front();
-                const AZStd::string filePath = selectedAsset->GetFullPath();
-                auto entryType = selectedAsset->GetEntryType();
-                if (entryType == AzToolsFramework::AssetBrowser::AssetBrowserEntry::AssetEntryType::Source)
-                {
-                    Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnLoadDocument, filePath, true);
-                }                    
+                OpenFile(m_fileModel->filePath(index));
             }
         });
+        connect(m_gui->m_assetBrowserSearchWidget, &AzQtComponents::FilteredSearchWidget::TextFilterChanged,
+            this, [this](const QString& text) { m_fileModel->setNameFilters({ "*" + text + "*.lua" }); });
+
+        auto openFolder = new QAction(tr("Open &Folder…"), this);
+        m_gui->menuFile->insertAction(m_gui->actionOpen, openFolder);
+        connect(openFolder, &QAction::triggered, this, [this]()
+        {
+            OpenFolder(QFileDialog::getExistingDirectory(this, tr("Open Folder"), m_fileModel->rootPath()));
+        });
+        const QString folder = QSettings().value("workspace/folder").toString();
+        OpenFolder(!folder.isEmpty() && QDir(folder).exists() ? folder : QDir::currentPath());
     }
 
-    QSharedPointer<AzToolsFramework::AssetBrowser::CompositeFilter> LUAEditorMainWindow::CreateFilter()
+    void LUAEditorMainWindow::OpenFolder(const QString& path)
     {
-        using namespace AzToolsFramework::AssetBrowser;
-
-        // Only look at Script Assets (.lua files)
-        // Propagate this down to cover all the parents of a script asset
-        AssetTypeFilter* assetFilter = new AssetTypeFilter();
-        assetFilter->SetAssetType(AZ::AzTypeInfo<AZ::ScriptAsset>::Uuid());
-        assetFilter->SetFilterPropagation(AssetTypeFilter::PropagateDirection::Down);
-
-        // We only care about sources (not products)
-        // Do not propagate this at all
-        EntryTypeFilter* entryTypeFilter = new EntryTypeFilter();
-        entryTypeFilter->SetEntryType(AssetBrowserEntry::AssetEntryType::Source);
-        entryTypeFilter->SetFilterPropagation(AssetTypeFilter::PropagateDirection::None);
-
-        // Add in a string filter that comes from user input
-        StringFilter* stringFilter = new StringFilter();
-        stringFilter->SetFilterPropagation(AssetTypeFilter::PropagateDirection::Up);
-
-        connect(m_gui->m_assetBrowserSearchWidget, &AzQtComponents::FilteredSearchWidget::TextFilterChanged, this, [&, stringFilter](const QString& newString)
+        if (!path.isEmpty())
         {
-            stringFilter->SetFilterString(newString);
-            if (newString.isEmpty())
-            {
-                m_gui->m_assetBrowserTreeView->collapseAll();
-            }
-            else
-            {
-                m_gui->m_assetBrowserTreeView->expandAll();
-            }
-        });
+            m_gui->m_assetBrowserTreeView->setRootIndex(m_fileModel->setRootPath(path));
+            m_lastOpenFilePath = path.toUtf8().constData();
+            QSettings().setValue("workspace/folder", path);
+        }
+    }
 
-        // Construct the final filter where they are all and'd together
-        // Propagate the final filter down so that any matches will show the hierarchy of folders down to the appropriate matching leaf node
-        QSharedPointer<CompositeFilter> finalFilter(new CompositeFilter(CompositeFilter::LogicOperatorType::AND));
-        finalFilter->AddFilter(FilterConstType(stringFilter));
-        finalFilter->AddFilter(FilterConstType(assetFilter));
-        finalFilter->AddFilter(FilterConstType(entryTypeFilter));
-        finalFilter->SetFilterPropagation(AssetTypeFilter::PropagateDirection::Down);
-
-        return finalFilter;
+    void LUAEditorMainWindow::OpenFile(const QString& path)
+    {
+        const AZStd::string assetId = QFileInfo(path).absoluteFilePath().toUtf8().constData();
+        Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnLoadDocument, assetId, true);
+        m_lastOpenFilePath = QFileInfo(path).absolutePath().toUtf8().constData();
+        AddRecentFile(assetId.c_str());
+        UpdateOpenRecentMenu();
     }
 
     void LUAEditorMainWindow::OnSettings()
@@ -909,38 +857,12 @@ namespace LUAEditor
 
     void LUAEditorMainWindow::OnFileMenuOpen()
     {
-        AssetSelectionModel selection;
-
-        StringFilter* stringFilter = new StringFilter();
-        stringFilter->SetName("Lua file (*.lua)");
-        stringFilter->SetFilterString(".lua");
-        stringFilter->SetFilterPropagation(AssetBrowserEntryFilter::PropagateDirection::Down);
-        auto stringFilterPtr = FilterConstType(stringFilter);
-
-        selection.SetDisplayFilter(stringFilterPtr);
-        selection.SetSelectionFilter(stringFilterPtr);
-
-        AssetBrowserComponentRequestBus::Broadcast(
-            &AssetBrowserComponentRequests::PickAssets, selection, AzToolsFramework::GetActiveWindow());
-
-        if (!selection.IsValid())
+        const auto files = QFileDialog::getOpenFileNames(this, tr("Open Lua Script"),
+            m_lastOpenFilePath.c_str(), tr("Lua scripts (*.lua);;All files (*)"));
+        for (const auto& path : files)
         {
-            return;
+            OpenFile(path);
         }
-
-        auto* result = selection.GetResult();
-
-        if (!result)
-        {
-            AZ_Assert(false, "Lua script - Incorrect entry type selected during script instantiation.");
-            return;
-        }
-
-        const AZStd::string assetId(result->GetFullPath().data());
-        Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnLoadDocument, assetId, true);
-        AzFramework::StringFunc::Path::Split(assetId.c_str(), nullptr, &m_lastOpenFilePath);
-        AddRecentFile(result->GetFullPath().c_str());
-        UpdateOpenRecentMenu();
     }
 
     void LUAEditorMainWindow::OnFileMenuNew()
@@ -1869,7 +1791,7 @@ namespace LUAEditor
 
     bool LUAEditorMainWindow::OnFileSaveDialog(const AZStd::string& assetName, AZStd::string& newAssetName)
     {
-        const QDir rootDir { AZ::Utils::GetProjectPath().c_str() };
+        const QDir rootDir(m_fileModel->rootPath());
 
         QString name = QFileDialog::getSaveFileName(this, QString(AZStd::string::format("Save File {%s}", assetName.c_str()).c_str()), m_lastOpenFilePath.size() > 0 ? m_lastOpenFilePath.c_str() : rootDir.absolutePath(), QString("*.lua"));
         if (name.isEmpty())
@@ -1885,30 +1807,7 @@ namespace LUAEditor
 
     bool LUAEditorMainWindow::OnFileSaveAsDialog(const AZStd::string& assetName, AZStd::string& newAssetName)
     {
-        const char* rootDirString;
-        AZ::ComponentApplicationBus::BroadcastResult(rootDirString, &AZ::ComponentApplicationBus::Events::GetExecutableFolder);
-
-        QDir rootDir;
-        rootDir.setPath(rootDirString);
-        rootDir.cdUp();
-
-        QString name = QFileDialog::getSaveFileName(this, QString(AZStd::string::format("Save File As {%s}", assetName.c_str()).c_str()), rootDir.absolutePath(), QString("*.lua"));
-        if (name.isEmpty())
-        {
-            return false;
-        }
-
-        //name has the full path in it, we need to convert it to an asset name
-        AZStd::string projectRoot, databaseRoot, databasePath, databaseFile, fileExtension;
-        if (!AzFramework::StringFunc::AssetDatabasePath::Split(name.toUtf8().data(), &projectRoot, &databaseRoot, &databasePath, &databaseFile, &fileExtension))
-        {
-            AZ_Warning("LUAEditorMainWindow", false, AZStd::string::format("<span severity=\"err\">Path is invalid: '%s'</span>", name.toUtf8().data()).c_str());
-            return false;
-        }
-
-        AzFramework::StringFunc::AssetDatabasePath::Join(databasePath.c_str(), databaseFile.c_str(), newAssetName);
-
-        return true;
+        return OnFileSaveDialog(assetName, newAssetName);
     }
 
     //////////////////////////////////////////////////////////////////////////

@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#ifndef Q_MOC_RUN
 #include <AzCore/std/parallel/thread.h>
 #include <AzCore/std/parallel/semaphore.h>
 #include <AzCore/Component/Component.h>
@@ -15,6 +16,7 @@
 #include "LUAEditorStyleMessages.h"
 
 #include <QDialog>
+#endif
 
 
 namespace Ui

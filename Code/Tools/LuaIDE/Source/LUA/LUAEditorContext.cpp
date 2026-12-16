@@ -23,13 +23,8 @@
 #include <AzCore/std/string/regex.h>
 #include <AzCore/StringFunc/StringFunc.h>
 
-#include <AzFramework/Asset/AssetSystemBus.h>
-#include <AzFramework/Asset/AssetSystemComponent.h>
-#include <AzFramework/Asset/AssetCatalogBus.h>
-#include <AzFramework/Asset/AssetProcessorMessages.h>
 #include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
 
-#include <AzToolsFramework/API/EditorAssetSystemAPI.h>
 #include <AzToolsFramework/UI/UICore/SaveChangesDialog.hxx>
 #include <AzToolsFramework/UI/LegacyFramework/UIFrameworkAPI.h>
 #include <AzToolsFramework/UI/Logging/LogPanel_Panel.h>
@@ -159,7 +154,6 @@ namespace LUAEditor
         LUAWatchesRequestMessages::Handler::BusConnect();
         LUATargetContextRequestMessages::Handler::BusConnect();
         HighlightedWords::Handler::BusConnect();
-        AzFramework::AssetSystemInfoBus::Handler::BusConnect();
 
         // Connect to source control
         using SCConnectionBus = AzToolsFramework::SourceControlConnectionRequestBus;
@@ -181,24 +175,6 @@ namespace LUAEditor
             "open_files",
             AZStd::bind(&Context::OnIPCOpenFiles, this, AZStd::placeholders::_1));
 
-        bool connectedToAssetProcessor = false;
-
-        // When the AssetProcessor is already launched it should take less than a second to perform a connection
-        // but when the AssetProcessor needs to be launch it could take up to 15 seconds to have the AssetProcessor initialize
-        // and able to negotiate a connection when running a debug build
-        // and to negotiate a connection
-
-        AzFramework::AssetSystem::ConnectionSettings connectionSettings;
-        AzFramework::AssetSystem::ReadConnectionSettingsFromSettingsRegistry(connectionSettings);
-        connectionSettings.m_connectionDirection = AzFramework::AssetSystem::ConnectionSettings::ConnectionDirection::ConnectToAssetProcessor;
-        connectionSettings.m_connectionIdentifier = desc.name;
-        AzFramework::AssetSystemRequestBus::BroadcastResult(connectedToAssetProcessor,
-            &AzFramework::AssetSystemRequestBus::Events::EstablishAssetProcessorConnection, connectionSettings);
-        if (!connectedToAssetProcessor)
-        {
-            AZ_TracePrintf(desc.name.c_str(), "%s was not able to connect to the Asset Processor. Please ensure that the Asset Processor is running.", desc.name.c_str());
-        }
-
     }
 
     void Context::Deactivate()
@@ -216,13 +192,7 @@ namespace LUAEditor
         LUAStackRequestMessages::Handler::BusDisconnect();
         LUABreakpointRequestMessages::Handler::BusDisconnect();
         HighlightedWords::Handler::BusDisconnect();
-        AzFramework::AssetSystemInfoBus::Handler::BusDisconnect();
 
-    }
-
-    void Context::GetRequiredServices(AZ::ComponentDescriptor::DependencyArrayType& required)
-    {
-        required.push_back(AZ_CRC_CE("AssetProcessorToolsConnection"));
     }
 
     void Context::ApplicationDeactivated()
@@ -579,21 +549,9 @@ namespace LUAEditor
 
     void Context::RequestEditorFocus(const AZStd::string& relativePath, int lineNumber)
     {
-        AZStd::to_lower(const_cast<AZStd::string&>(relativePath).begin(), const_cast<AZStd::string&>(relativePath).end());
-
-        bool foundAbsolutePath = false;
-        AZStd::string absolutePath;
-        AzToolsFramework::AssetSystemRequestBus::BroadcastResult(foundAbsolutePath,
-            &AzToolsFramework::AssetSystemRequestBus::Events::GetFullSourcePathFromRelativeProductPath, relativePath, absolutePath);
-
-        bool fileFound = false;
-        if (foundAbsolutePath)
-        {
-            AZStd::to_lower(const_cast<AZStd::string&>(absolutePath).begin(), const_cast<AZStd::string&>(absolutePath).end());
-            auto docInfoIter = m_documentInfoMap.find(absolutePath);
-            fileFound = docInfoIter != m_documentInfoMap.end();
-        }
-
+        AZStd::string absolutePath = relativePath;
+        const bool foundAbsolutePath = m_fileIO->Exists(absolutePath.c_str());
+        bool fileFound = m_documentInfoMap.contains(absolutePath);
         if (!fileFound)
         {
             // Check if we have a relative path, we may still be able to open the file (this may happen when double clicking on a stack panel entry)
@@ -865,7 +823,6 @@ namespace LUAEditor
         ShowLUAEditorView();
 
         AZStd::string normalizedAssetId = assetId;
-        AZStd::to_lower(normalizedAssetId.begin(), normalizedAssetId.end());
 
         // make sure we have a name that is not already tracked
         DocumentInfoMap::pair_iter_bool infoEntry = m_documentInfoMap.insert_key(normalizedAssetId);
@@ -964,15 +921,7 @@ namespace LUAEditor
                 newAssetName += ".lua";
             }
 
-            AZ::Data::AssetId catalogAssetId;
-            AZ::Data::AssetCatalogRequestBus::BroadcastResult(
-                catalogAssetId,
-                &AZ::Data::AssetCatalogRequestBus::Events::GetAssetIdByPath,
-                newAssetName.c_str(),
-                AZ::AzTypeInfo<AZ::ScriptAsset>::Uuid(),
-                false);
-
-            if (catalogAssetId.IsValid() || m_fileIO->Exists(newAssetName.c_str()))
+            if (m_fileIO->Exists(newAssetName.c_str()))
             {
                 QMessageBox::warning(m_pLUAEditorMainWindow, "Warning", "You Cannot SaveAs Over An Existing Asset\nPlease Check And Try A New Filename");
                 continue;
@@ -1022,7 +971,6 @@ namespace LUAEditor
                 documentInfo.m_bCloseAfterSave = true;
 
                 AZStd::string normalizedAssetId = newAssetName;
-                AZStd::to_lower(normalizedAssetId.begin(), normalizedAssetId.end());
 
                 Context_DocumentManagement::Bus::Broadcast(
                     &Context_DocumentManagement::Bus::Events::OnLoadDocument, normalizedAssetId, true);
@@ -1065,20 +1013,7 @@ namespace LUAEditor
         AZ_TracePrintf(LUAEditorDebugName, "LUAEditor DocumentCheckOutRequested: %s\n", documentInfo.m_assetName.c_str());
         documentInfo.m_bSourceControl_BusyRequestingEdit = true;
 
-        AZStd::string sourceFile;
-        bool fileFound = false;
-        using AssetSysReqBus = AzToolsFramework::AssetSystemRequestBus;
-        AssetSysReqBus::BroadcastResult(fileFound, &AssetSysReqBus::Events::GetFullSourcePathFromRelativeProductPath, assetId.c_str(), sourceFile);
-
-        if (!fileFound)
-        {
-            // This warning can be tripped if the LuaIDE loses connection with the asset processor.
-            AZ_Warning(LUAEditorInfoName, false, "The Lua IDE source control integration requires an active connection to the Asset Processor. Make sure Asset Processor is running.");
-
-            // Reset BusyRequestingEdit or we'll be stuck with the "checking out" loading bar for forever
-            documentInfo.m_bSourceControl_BusyRequestingEdit = false;
-            return;
-        }
+        const AZStd::string& sourceFile = documentInfo.m_assetName;
 
         ////AZ_TracePrintf("Debug","    ++m_numOutstandingOperations %d\n",__LINE__);
         ++m_numOutstandingOperations;
@@ -1096,9 +1031,8 @@ namespace LUAEditor
 
     AZStd::optional<const Context::DocumentInfoMap::iterator> Context::FindDocumentInfo(const AZStd::string_view assetId)
     {
-        AZStd::string assetIdLower(assetId);
-        AZStd::to_lower(assetIdLower.begin(), assetIdLower.end());
-        DocumentInfoMap::iterator documentIter = m_documentInfoMap.find(assetIdLower);
+        AZStd::string documentId(assetId);
+        DocumentInfoMap::iterator documentIter = m_documentInfoMap.find(documentId);
         if (documentIter == m_documentInfoMap.end())
         {
             return AZStd::nullopt;
@@ -1444,7 +1378,6 @@ namespace LUAEditor
         }
 
         AZStd::string normalizedAssetId = assetId;
-        AZStd::to_lower(normalizedAssetId.begin(), normalizedAssetId.end());
 
         ShowLUAEditorView();
 
@@ -1489,12 +1422,6 @@ namespace LUAEditor
 
             return;
         }
-
-        // Register the script into the asset catalog
-        AZ::Data::AssetType assetType = AZ::AzTypeInfo<AZ::ScriptAsset>::Uuid();
-        AZ::Data::AssetId catalogAssetId;
-        AZ::Data::AssetCatalogRequestBus::BroadcastResult(
-            catalogAssetId, &AZ::Data::AssetCatalogRequestBus::Events::GetAssetIdByPath, normalizedAssetId.c_str(), assetType, true);
 
         uint64_t modTime = m_fileIO->ModificationTime(assetId.c_str());
 
@@ -1810,23 +1737,8 @@ namespace LUAEditor
     // this happens when a breakpoint is hit:
     void Context::OnBreakpointHit(const AZStd::string& relativePath, int lineNumber)
     {
-        // Convert from debug path (relative) to absolute path (how the Lua IDE stores files)
-        AZStd::string absolutePath;
-        AZStd::string formattedRelativePath = relativePath.substr(1);
-        AzToolsFramework::AssetSystemRequestBus::Broadcast(
-            &AzToolsFramework::AssetSystemRequestBus::Events::GetFullSourcePathFromRelativeProductPath,
-            formattedRelativePath,
-            absolutePath);
-
-        // If finding a .lua fails, attempt the equivalent .luac
-        if (absolutePath.empty() && relativePath.ends_with(".lua"))
-        {
-            formattedRelativePath = relativePath.substr(1) + "c";
-            AzToolsFramework::AssetSystemRequestBus::Broadcast(
-                &AzToolsFramework::AssetSystemRequestBus::Events::GetFullSourcePathFromRelativeProductPath,
-                formattedRelativePath,
-                absolutePath);
-        }
+        // Lua uses an @ prefix for files, including those loaded by require.
+        const AZStd::string absolutePath = relativePath.starts_with('@') ? relativePath.substr(1) : relativePath;
 
         //AZ_TracePrintf(LUAEditorDebugName, "Breakpoint '%s' was hit on line %i\n", assetIdString.c_str(), lineNumber);
         LUAEditorDebuggerMessages::Bus::Broadcast(&LUAEditorDebuggerMessages::Bus::Events::GetCallstack);
@@ -2396,113 +2308,5 @@ namespace LUAEditor
 
             behaviorContext->Property("luaEditor", BehaviorValueGetter(&s_pLUAEditorScriptPtr), nullptr);
         }
-    }
-
-    void Context::AssetCompilationSuccess(const AZStd::string& assetPath)
-    {
-        if (IsLuaAsset(assetPath))
-        {
-            AZ_TracePrintf(LUAEditorInfoName, "Compilation Successful - %s\n", assetPath.c_str());
-        }
-    }
-
-    void Context::AssetCompilationFailed(const AZStd::string& assetPath)
-    {
-        if (IsLuaAsset(assetPath))
-        {
-            AZStd::lock_guard<AZStd::mutex> lock(m_failedAssetMessagesMutex);
-            m_failedAssets.push(assetPath);
-
-            AZ::SystemTickBus::QueueFunction(&Context::ProcessFailedAssetMessages, this);
-        }
-    }
-
-    void Context::ProcessFailedAssetMessages()
-    {
-        AZStd::string currentAsset;
-        bool foundAsset = false;
-        do
-        {
-            {
-                AZStd::lock_guard<AZStd::mutex> lock(m_failedAssetMessagesMutex);
-                if (m_failedAssets.empty())
-                {
-                    foundAsset = false;
-                }
-                else
-                {
-                    foundAsset = true;
-                    currentAsset = AZStd::move(m_failedAssets.front());
-                    m_failedAssets.pop();
-                }
-            }
-
-            if (foundAsset)
-            {
-                AZStd::string msg = AZStd::string::format("Compilation Failed! (%s)\n", currentAsset.c_str());
-                AZ_Warning(LUAEditorInfoName, false, msg.c_str());
-
-                AZ::Outcome<AzToolsFramework::AssetSystem::JobInfoContainer> jobInfoResult = AZ::Failure();
-                AzToolsFramework::AssetSystemJobRequestBus::BroadcastResult(jobInfoResult, &AzToolsFramework::AssetSystemJobRequestBus::Events::GetAssetJobsInfo, currentAsset, false);
-                if (jobInfoResult.IsSuccess())
-                {
-                    const AzToolsFramework::AssetSystem::JobInfo &jobInfo = jobInfoResult.GetValue()[0];
-                    AZ::Outcome<AZStd::string> logResult = AZ::Failure();
-                    AzToolsFramework::AssetSystemJobRequestBus::BroadcastResult(logResult, &AzToolsFramework::AssetSystemJobRequestBus::Events::GetJobLog, jobInfo.m_jobRunKey);
-                    if (logResult.IsSuccess())
-                    {
-                        // Errors should come in the form of <timestamp> filename.lua:####: errormsg
-                        std::regex errorRegex(".+\\.lua:(\\d+):(.*)");
-
-                        AzToolsFramework::Logging::LogLine::ParseLog(logResult.GetValue().c_str(), logResult.GetValue().size(),
-                            [this, &currentAsset, &errorRegex](AzToolsFramework::Logging::LogLine& logLine)
-                        {
-                            if ((logLine.GetLogType() == AzToolsFramework::Logging::LogLine::TYPE_WARNING) || (logLine.GetLogType() == AzToolsFramework::Logging::LogLine::TYPE_ERROR))
-                            {
-                                if (m_pLUAEditorMainWindow)
-                                {
-                                    m_errorData.push_back(new CompilationErrorData());
-                                    auto errorData = m_errorData.back();
-
-                                    // Get the full path from the currentAsset
-                                    bool pathFound = false;
-                                    AZStd::string fullPath;
-                                    AzToolsFramework::AssetSystemRequestBus::BroadcastResult(pathFound, &AzToolsFramework::AssetSystemRequestBus::Events::GetFullSourcePathFromRelativeProductPath, currentAsset, errorData->m_filename);
-                                    // Lower this so that it matches the asset_id used by the rest of the lua id when referring to open files
-                                    AZStd::to_lower(errorData->m_filename.begin(), errorData->m_filename.end());
-
-                                    // Errors should come in the form of <timestamp> filename.lua:####: errormsg
-                                    AZStd::string logString = logLine.ToString();
-                                    // Default the final message to the entire line in case it can't be parsed for line number and actual error
-                                    AZStd::string finalMessage = logString;
-
-                                    // Try to extract the line number here
-                                    std::smatch match;
-                                    std::string stdLogString = logString.c_str();
-                                    bool matchFound = std::regex_search(stdLogString, match, errorRegex);
-
-                                    if (matchFound)
-                                    {
-                                        int lineNumber = 0;
-                                        if (AZ::StringFunc::LooksLikeInt(match[1].str().c_str(), &lineNumber))
-                                        {
-                                            errorData->m_lineNumber = lineNumber;
-                                            finalMessage = match[2].str().c_str();
-                                        }
-                                    }
-
-                                    m_pLUAEditorMainWindow->AddMessageToLog(logLine.GetLogType(), LUAEditorInfoName, finalMessage.c_str(), errorData);
-                                }
-                            }
-                        });
-                    }
-                }
-            }
-        } while (foundAsset); // keep doing this as long as there's failed assets in the queue
-    }
-
-    bool Context::IsLuaAsset(const AZStd::string& assetPath)
-    {
-        return AZ::StringFunc::Path::IsExtension(assetPath.c_str(), ".lua");
     }
 }

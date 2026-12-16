@@ -8,12 +8,13 @@
 
 #pragma once
 
+#ifndef Q_MOC_RUN
 #include <AzCore/base.h>
 #include <AzCore/Memory/SystemAllocator.h>
 #include <AzCore/std/containers/map.h>
 
 #include <AzFramework/Network/IRemoteTools.h>
-#include <AzToolsFramework/AssetBrowser/Search/Filter.h>
+#include <QFileSystemModel>
 #include <AzToolsFramework/UI/LegacyFramework/UIFrameworkAPI.h>
 #include <AzToolsFramework/UI/LegacyFramework/MainWindowSavedState.h>
 #include <AzToolsFramework/UI/Logging/LogPanel_Panel.h>
@@ -26,6 +27,7 @@
 #include "LUAEditorFindDialog.hxx"
 
 #include <QMainWindow>
+#endif
 
 class QMenu;
 class QAction;
@@ -43,10 +45,7 @@ namespace AzToolsFramework
 {
     class TargetSelectorButtonAction;
 
-    namespace AssetBrowser
-    {
-        class AssetBrowserFilterModel;
-    }
+
 }
 
 namespace LUA
@@ -69,7 +68,6 @@ namespace LUAEditor
     class LUAViewWidget;
     class LUAEditorSettingsDialog;
     class DebugAttachmentButtonAction;
-    class AssetDatabaseLocationListener;
 
     //////////////////////////////////////////////////////////////////////////
     //Main Window
@@ -206,8 +204,9 @@ namespace LUAEditor
         AZStd::vector<FindResultsBlockInfo> m_dProcessFindListClicked;
         void OnDataLoadedAndSet(const DocumentInfo& info, LUAViewWidget* pLUAViewWidget) override;
 
-        AzToolsFramework::AssetBrowser::AssetBrowserFilterModel* m_filterModel;
-        QSharedPointer<AzToolsFramework::AssetBrowser::CompositeFilter> CreateFilter();
+        QFileSystemModel* m_fileModel = nullptr;
+        void OpenFolder(const QString& path);
+        void OpenFile(const QString& path);
 
         QAction* m_actionClearRecentFiles;
 
@@ -228,7 +227,6 @@ namespace LUAEditor
     private:
         //////////////////////////////////////////////////////////////////////////
 
-        AssetDatabaseLocationListener* m_assetDatabaseListener = nullptr;
 
     public:
         void OnOpenLUAView(const DocumentInfo& docInfo);

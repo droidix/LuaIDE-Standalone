@@ -31,7 +31,6 @@
 #include <AzToolsFramework/UI/LegacyFramework/UIFramework.hxx>
 #include <AzToolsFramework/UI/LegacyFramework/CustomMenus/CustomMenusAPI.h>
 
-#include <AzFramework/Asset/AssetCatalogComponent.h>
 #include <AzFramework/StringFunc/StringFunc.h>
 
 #include <AzCore/Utils/Utils.h>
@@ -45,6 +44,7 @@
 #endif
 
 AZ_PUSH_DISABLE_WARNING(4251, "-Wunknown-warning-option") // 'QFileInfo::d_ptr': class 'QSharedDataPointer<QFileInfoPrivate>' needs to have dll-interface to be used by clients of class 'QFileInfo'
+#include <QDir>
 #include <QFileInfo>
 AZ_POP_DISABLE_WARNING
 #include <QSharedMemory>
@@ -148,7 +148,9 @@ namespace LegacyFramework
 
     AZStd::string Application::GetApplicationGlobalStoragePath()
     {
-        return AZ::Utils::GetProjectUserPath().c_str();
+        const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/LuaIDE";
+        QDir().mkpath(path);
+        return path.toUtf8().constData();
     }
 
     void Application::SetSettingsRegistrySpecializations(AZ::SettingsRegistryInterface::Specializations& specializations)
@@ -358,7 +360,7 @@ namespace LegacyFramework
         AZ_Assert(m_applicationEntity == nullptr, "Attempt to set a project while the project is still set.");
 
         AZStd::string applicationFilePath;
-        AzFramework::StringFunc::Path::Join(GetExecutableFolder(), appName(), applicationFilePath);
+        AzFramework::StringFunc::Path::Join(GetApplicationGlobalStoragePath().c_str(), GetApplicationName(), applicationFilePath);
 
         applicationFilePath.append("_app.xml");
 
@@ -425,7 +427,7 @@ namespace LegacyFramework
 
         // write the current applicaiton entity:
         AZStd::string applicationFilePath;
-        AzFramework::StringFunc::Path::Join(GetExecutableFolder(), appName(), applicationFilePath);
+        AzFramework::StringFunc::Path::Join(GetApplicationGlobalStoragePath().c_str(), GetApplicationName(), applicationFilePath);
         applicationFilePath += "_app.xml";
 
         QFileInfo fileAttribs(applicationFilePath.c_str());

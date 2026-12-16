@@ -42,7 +42,7 @@ namespace LegacyFramework
     void IPCComponent::Activate()
     {
         m_isPrimary = LegacyFramework::isPrimary();
-        AZStd::string ipcName = AZStd::string::format("%s-IPCComponent", LegacyFramework::appName());
+        AZStd::string ipcName = AZStd::string::format("%s-IPC", LegacyFramework::appName());
 
         m_success = true;
         // create  / flush buffer if primary:
