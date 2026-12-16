@@ -44,7 +44,7 @@ def smoke(app, env, folder, native_module):
     ide = app / 'Contents/MacOS/LuaIDE'
     runner = ide.with_name('LuaIDERunner')
     hello = examples / 'hello.lua'
-    with subprocess.Popen([ide, hello, '--forcestart'], env=env, cwd=folder) as process:
+    with subprocess.Popen([ide], env=env, cwd=folder) as process:
         try:
             wait_for_ide(process, app)
             for args, expected in [([hello, 'package'], 'Hello, package!\n'),
@@ -86,7 +86,7 @@ def gui_tests(app, test_binary, env, folder):
     sign(test)
     sign(app)
     run('codesign', '--verify', '--deep', '--strict', app)
-    for mode in ('editor', 'debugger', 'execution', 'program', 'live', 'busy'):
+    for mode in ('editor', 'debugger', 'execution', 'program', 'live', 'busy', 'inspection'):
         subprocess.run([sys.executable, ROOT / 'tests/gui.py', driver, mode], env=env, cwd=folder, check=True)
         print('Verified packaged GUI', mode)
 
@@ -101,9 +101,12 @@ def verify(archive, test_binary, native_module):
         app = folder / archive.stem / 'LuaIDE.app'
         check_bundle(app)
         env = dict(HOME=str(folder), CFFIXED_USER_HOME=str(folder), PATH='/usr/bin:/bin:/usr/sbin:/sbin',
-                   TMPDIR=str(folder) + '/', QT_QPA_PLATFORM=os.environ.get('QT_QPA_PLATFORM', 'cocoa'))
+                   TMPDIR=str(folder) + '/')
+        if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
+            env['QT_QPA_PLATFORM'] = 'offscreen'
         smoke(app, env, folder, native_module)
         if test_binary:
+            env.setdefault('QT_QPA_PLATFORM', 'cocoa')
             gui_tests(app, test_binary, env, folder)
 
 

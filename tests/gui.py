@@ -13,6 +13,7 @@ with tempfile.TemporaryDirectory(prefix='LuaIDE GUI ') as folder:
     examples = Path(__file__).resolve().parents[1] / 'examples'
     shutil.copyfile(examples / 'hello.lua', fixture)
     shutil.copytree(examples, Path(folder) / 'scripts')
+    shutil.copyfile(Path(__file__).with_name('inspection.lua'), Path(folder) / 'scripts/inspection.lua')
     workspace = Path(folder) / 'working dir'
     workspace.mkdir()
     (workspace / 'marker').write_text('from working directory')

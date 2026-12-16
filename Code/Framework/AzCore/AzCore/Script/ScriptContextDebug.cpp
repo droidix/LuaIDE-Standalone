@@ -565,7 +565,7 @@ ScriptContextDebug::DbgValueToString(lua_State* l, int valueIndex)
     switch (type)
     {
     case LUA_TSTRING:
-        return lua_tostring(l, valueIndex);
+        return lua_rawlen(l, valueIndex) > 256 ? "<long string>" : lua_tostring(l, valueIndex);
     case LUA_TNUMBER:
         lua_pushvalue(l, valueIndex);
         {
@@ -939,13 +939,29 @@ ScriptContextDebug::RemoveBreakpoint(Breakpoint& bp)
 // ReadValue
 // [8/15/2012]
 //=========================================================================
+// The protocol sends an entire value tree for each local or watch. Keep
+// inspection bounded even for recursive metatables and large script data.
+struct ScriptContextDebug::ValueInspection
+{
+    AZStd::vector<const void*, OSStdAllocator> m_tables;
+    int m_nodes = 512;
+    size_t m_bytes = 128 * 1024;
+};
+
 void
-ScriptContextDebug::ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bool isReadOnly)
+ScriptContextDebug::ReadValue(DebugValue& value, ValueInspection& inspection, bool isReadOnly, int depth)
 {
     // LUA Must execute in the "C" Locale.
     AZ::Locale::ScopedSerializationLocale scopedLocale;
 
     lua_State* l = InspectionState();
+    if (--inspection.m_nodes < 0 || depth >= 16 || !lua_checkstack(l, 8))
+    {
+        value.m_type = LUA_TNONE;
+        value.m_flags = DebugValue::FLAG_READ_ONLY;
+        value.m_value = "<truncated>";
+        return;
+    }
     int valueType = lua_type(l, -1);
     value.m_type = static_cast<char>(valueType);
     value.m_flags = isReadOnly ? DebugValue::FLAG_READ_ONLY : 0;
@@ -955,7 +971,16 @@ ScriptContextDebug::ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bo
     {
     case LUA_TSTRING:
     {
-        value.m_value = lua_tostring(l, -1);
+        size_t length = 0;
+        const char* text = lua_tolstring(l, -1, &length);
+        if (length > inspection.m_bytes || memchr(text, 0, length))
+        {
+            value.m_value = OSString::format("<%zu bytes>", length);
+            value.m_flags = DebugValue::FLAG_READ_ONLY;
+            return;
+        }
+        inspection.m_bytes -= length;
+        value.m_value.assign(text, length);
         value.m_flags |= isReadOnly ? 0 : DebugValue::FLAG_ALLOW_TYPE_CHANGE;
         showMetatable = false;     // don't show the metatable
     } break;
@@ -975,6 +1000,7 @@ ScriptContextDebug::ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bo
         value.m_flags |= isReadOnly ? 0 : DebugValue::FLAG_ALLOW_TYPE_CHANGE;
         value.m_flags |= DebugValue::FLAG_READ_ONLY;     // we can't modify the table itself
         const void* tableId = lua_topointer(l, -1);
+        auto& tablesVisited = inspection.m_tables;
         if (AZStd::find(tablesVisited.begin(), tablesVisited.end(), tableId) == tablesVisited.end())
         {
             tablesVisited.push_back(tableId);
@@ -982,6 +1008,14 @@ ScriptContextDebug::ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bo
             lua_pushnil(l);
             while (lua_next(l, -2))
             {
+                const size_t nameSize = lua_type(l, -2) == LUA_TSTRING ? lua_rawlen(l, -2) : 0;
+                if (inspection.m_nodes <= 0 || nameSize > inspection.m_bytes)
+                {
+                    lua_pop(l, 2); // key and value
+                    value.m_value = "{...} (truncated)";
+                    break;
+                }
+                inspection.m_bytes -= nameSize;
                 DebugValue& subValue = value.m_elements.emplace_back();
                 if (lua_type(l, -2) == LUA_TSTRING)
                 {
@@ -991,9 +1025,13 @@ ScriptContextDebug::ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bo
                 {
                     subValue.m_name = OSString::format("[%lld]", lua_tointeger(l, -2));
                 }
-                ReadValue(subValue, tablesVisited, isReadOnly);
+                ReadValue(subValue, inspection, isReadOnly, depth + 1);
                 lua_pop(l, 1);    // pop the value and leave the key for next iteration
             }
+        }
+        else
+        {
+            showMetatable = false;
         }
     } break;
     case LUA_TLIGHTUSERDATA:
@@ -1075,7 +1113,7 @@ ScriptContextDebug::ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bo
                             // call the function
                             lua_pushvalue(l, -6);    // copy the user data to be passed as a this pointer.
                             lua_call(l, 1, 1);   // call a function with one argument (this pointer) and 1 result
-                            ReadValue(subValue, tablesVisited, isReadOnly);
+                            ReadValue(subValue, inspection, isReadOnly, depth + 1);
                         }
                         lua_pop(l, 1);    // pop the up value (function) or the function call result
 
@@ -1113,12 +1151,12 @@ ScriptContextDebug::ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bo
     }
 
     // add the metatable if we have one
-    if (showMetatable && lua_getmetatable(l, -1))
+    if (showMetatable && inspection.m_nodes > 0 && lua_getmetatable(l, -1))
     {
         DebugValue& subValue = value.m_elements.emplace_back();
         subValue.m_flags = DebugValue::FLAG_READ_ONLY; // we should NOT allow any modification of the metatable field.
         subValue.m_name = "__metatable__";
-        ReadValue(subValue, tablesVisited, true);
+        ReadValue(subValue, inspection, true, depth + 1);
         lua_pop(l, 1); // pop the metatable
     }
 }
@@ -1134,6 +1172,10 @@ ScriptContextDebug::WriteValue(const DebugValue& value, const char* valueName, i
     AZ::Locale::ScopedSerializationLocale scopedLocale;
 
     lua_State* l = InspectionState();
+    if ((value.m_flags & DebugValue::FLAG_READ_ONLY) && value.m_type != LUA_TTABLE && value.m_type != LUA_TUSERDATA)
+    {
+        return;
+    }
     int valueTableIndex = -1;
     if (valueName[0] == '[')
     {
@@ -1502,9 +1544,8 @@ ScriptContextDebug::GetValue(DebugValue& value)
         }
     }
 
-    VoidPtrArray tablesVisited; ///< Keep a list of visited tables to allow circular table dependencies
-
-    ReadValue(value, tablesVisited);
+    ValueInspection inspection;
+    ReadValue(value, inspection);
 
     lua_pop(l, 1); // pop the value from the stack
 

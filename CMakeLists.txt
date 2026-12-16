@@ -158,7 +158,7 @@ if(BUILD_TESTING)
     add_dependencies(LuaIDEGuiTests LuaIDERunner)
     target_include_directories(LuaIDEGuiTests PRIVATE "${ide}" "${ide}/Source/LUA")
     target_link_libraries(LuaIDEGuiTests PRIVATE LuaIDEApp Qt6::Test)
-    foreach(test IN ITEMS editor debugger execution program live busy)
+    foreach(test IN ITEMS editor debugger execution program live busy inspection)
         add_test(NAME ${test} COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
             "$<TARGET_FILE:LuaIDEGuiTests>" ${test})
         set_tests_properties(${test} PROPERTIES RESOURCE_LOCK luaide_port)

@@ -564,12 +564,8 @@ namespace LUAEditor
             qobject_cast<QMainWindow*>(this->centralWidget())->addDockWidget(static_cast<Qt::DockWidgetArea>(0x4), luaDockWidget, Qt::Horizontal);
         }
 
-        //track it
-        if (m_lastFocusedAssetId.empty())
-        {
-            m_lastFocusedAssetId = docInfo.m_assetId;
-        }
         m_dOpenLUAView.insert(AZStd::make_pair(docInfo.m_assetId, TrackedLUAView(luaDockWidget, luaViewWidget, docInfo.m_assetId)));
+        m_lastFocusedAssetId = docInfo.m_assetId;
         m_CtrlTabOrder.push_front(docInfo.m_assetId);
         //if (m_dOpenLUAView.size() == 1)
         {
@@ -1870,6 +1866,9 @@ namespace LUAEditor
             viewIter->second.luaDockWidget()->show();
             viewIter->second.luaDockWidget()->raise();
             viewIter->second.luaViewWidget()->RegainFocusFinal();
+            // A background window need not receive a native focus event.
+            // Commands must still follow the tab we just selected.
+            OnFocusInEvent(viewIter->first);
             return true;
         }
         return false;

@@ -190,12 +190,12 @@ namespace AZ
 
     private:
         typedef AZStd::unordered_map<BreakpointId, Breakpoint, AZStd::hash<BreakpointId>, AZStd::equal_to<BreakpointId>, OSStdAllocator> BreakpointsMap;
-        typedef AZStd::vector<const void*, OSStdAllocator> VoidPtrArray;
+        struct ValueInspection;
 
         /// Converts a value (in the current value list - LUA stack in lua's case).
         OSString            DbgValueToString(lua_State* l, int valueIndex);
 
-        void                ReadValue(DebugValue& value, VoidPtrArray& tablesVisited, bool isReadOnly = false);
+        void                ReadValue(DebugValue& value, ValueInspection& inspection, bool isReadOnly = false, int depth = 0);
         void                WriteValue(const DebugValue& value, const char* valueName, int localIndex, int tableIndex, int userDataStackIndex);
 
 #ifndef AZ_USE_CUSTOM_SCRIPT_BIND

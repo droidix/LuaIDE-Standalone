@@ -348,6 +348,43 @@ namespace
             });
             trigger("actionRunSettings");
         };
+        auto openFixture = [&](const QString& name) {
+            const auto file = QFileInfo(script).absolutePath() + "/scripts/" + name;
+            const auto relative = "scripts/" + name;
+            LUAEditor::Context_DocumentManagement::Bus::Broadcast(
+                &LUAEditor::Context_DocumentManagement::OnLoadDocument, AZStd::string(relative.toUtf8().constData()), true);
+            focus(file);
+        };
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "inspection")
+        {
+            openFixture("inspection.lua");
+            toggle(16);
+            trigger("action_continue");
+            pause(16);
+            expectValue(locals, "cycle", "{...}");
+            expectValue(locals, "deep", "{...}");
+            expectValue(locals, "wide", "{...} (truncated)");
+            expectValue(locals, "large", "<150000 bytes>");
+            expectValue(locals, "big", "9007199254740993");
+            expectValue(locals, "change", "3");
+            watch("tagged.missing");
+            expectValue(watches, "tagged.missing", "<invalid>");
+            watch("wide[2000]");
+            expectNumber(watches, "wide[2000]", 2000);
+            const auto index = findValue(locals, "change");
+            if (!locals->model()->flags(index).testFlag(Qt::ItemIsEditable) || !locals->model()->setData(index, "17"))
+            {
+                fail("edit local variable");
+            }
+            trigger("action_continue");
+            finished();
+            if (!output->toPlainText().contains("17\t9007199254740993\t150000\t2000"))
+            {
+                fail(qPrintable("inspection affected execution " + output->toPlainText()));
+            }
+            fprintf(stderr, "Verified editing a local, exact integers, cycle handling, bounded inspection and protected watches\n");
+            return;
+        }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "busy")
         {
             trigger("action_continue");
@@ -367,10 +404,7 @@ namespace
         }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "live")
         {
-            const auto loop = QFileInfo(script).absolutePath() + "/scripts/loop.lua";
-            LUAEditor::Context_DocumentManagement::Bus::Broadcast(
-                &LUAEditor::Context_DocumentManagement::OnLoadDocument, AZStd::string(loop.toUtf8().constData()), true);
-            focus(loop);
+            openFixture("loop.lua");
             trigger("action_continue");
             auto* attach = window->findChild<LUAEditor::DebugAttachmentButton*>();
             auto attached = [&] { return attach && attach->isEnabled() && attach->text().contains("ON"); };
@@ -404,9 +438,7 @@ namespace
         {
             const QString directory = QFileInfo(script).absolutePath() + "/scripts/";
             const QString program = directory + "program.lua";
-            LUAEditor::Context_DocumentManagement::Bus::Broadcast(
-                &LUAEditor::Context_DocumentManagement::OnLoadDocument, AZStd::string("scripts/program.lua"), true);
-            focus(program);
+            openFixture("program.lua");
             configure("scripts/program.lua", {}, "working dir");
             toggle(17);
             toggle(5);

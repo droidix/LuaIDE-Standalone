@@ -33,6 +33,7 @@ standalone/Runner.cpp
 tests/GuiTests.cpp
 tests/Module.c
 tests/gui.py
+tests/inspection.lua
 tests/package.py
 tests/runner.py
 third_party/licenses/Alphanum.txt
