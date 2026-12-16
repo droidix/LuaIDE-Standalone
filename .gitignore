@@ -1,0 +1,8 @@
+/build*/
+/.venv/
+/.deps/
+/dist/
+.DS_Store
+__pycache__/
+*.user
+/CMakeUserPresets.json
