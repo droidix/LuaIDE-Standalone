@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 #include "RunController.h"
+#include "DocumentPath.h"
 
 #include <QCoreApplication>
 #include <QDialogButtonBox>
@@ -135,7 +136,7 @@ namespace LUAEditor
 
     QString RunController::Entry(const QString& active) const
     {
-        return m_entry.isEmpty() ? active : QDir::cleanPath(QDir(m_folder).absoluteFilePath(m_entry));
+        return m_entry.isEmpty() ? active : DocumentPath(QDir(m_folder).absoluteFilePath(m_entry));
     }
 
     void RunController::Start(const QString& path, bool debug)

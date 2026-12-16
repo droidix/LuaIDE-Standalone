@@ -9,6 +9,7 @@
 #include <AzCore/PlatformIncl.h>
 
 #include "LUAEditorContext.h"
+#include "DocumentPath.h"
 
 #include <AzCore/Script/lua/lua.h>
 #include <QFileInfo>
@@ -1387,14 +1388,15 @@ namespace LUAEditor
         AssetOpenRequested(QFileInfo(physicalPath).absoluteFilePath().toUtf8().constData(), true);
     }
 
-    void Context::AssetOpenRequested(const AZStd::string& assetId, bool errorOnNotFound)
+    void Context::AssetOpenRequested(const AZStd::string& path, bool errorOnNotFound)
     {
         if (!m_fileIO)
         {
             return;
         }
 
-        AZStd::string normalizedAssetId = assetId;
+        const AZStd::string assetId = DocumentPath(QString::fromUtf8(path.c_str())).toUtf8().constData();
+        const auto& normalizedAssetId = assetId;
 
         ShowLUAEditorView();
 

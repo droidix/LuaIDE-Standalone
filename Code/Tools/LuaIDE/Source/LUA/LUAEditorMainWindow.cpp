@@ -39,6 +39,7 @@
 #include "LUAEditorView.hxx"
 #include "RecentFiles.h"
 #include "RunController.h"
+#include "DocumentPath.h"
 #include "WatchesPanel.hxx"
 
 #include <AzCore/Component/ComponentApplicationBus.h>
@@ -449,7 +450,7 @@ namespace LUAEditor
 
     void LUAEditorMainWindow::OpenFile(const QString& path)
     {
-        const AZStd::string assetId = QFileInfo(path).absoluteFilePath().toUtf8().constData();
+        const AZStd::string assetId = DocumentPath(path).toUtf8().constData();
         Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnLoadDocument, assetId, true);
         m_lastOpenFilePath = QFileInfo(path).absolutePath().toUtf8().constData();
         AddRecentFile(assetId.c_str());
@@ -1823,7 +1824,7 @@ namespace LUAEditor
         }
 
         AzFramework::StringFunc::Path::Split(name.toUtf8().data(), nullptr, &m_lastOpenFilePath);
-        newAssetName = name.toUtf8().data();
+        newAssetName = DocumentPath(name).toUtf8().constData();
 
         return true;
     }

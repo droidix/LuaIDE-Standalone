@@ -148,7 +148,7 @@ int main(int argc, char** argv)
         return 2;
     }
 
-    auto script = fs::absolute(argv[index], error).lexically_normal();
+    auto script = debug ? fs::canonical(argv[index], error) : fs::absolute(argv[index], error).lexically_normal();
     if (error || !fs::is_regular_file(script, error))
     {
         std::fprintf(stderr, "%s: %s\n", argv[index], error ? error.message().c_str() : "Expected a file");

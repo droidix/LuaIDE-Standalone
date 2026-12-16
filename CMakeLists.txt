@@ -154,7 +154,9 @@ if(BUILD_TESTING)
         "$<TARGET_FILE:LuaIDEGuiTests>" debug)
     add_test(NAME execution COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
         "$<TARGET_FILE:LuaIDEGuiTests>" execution)
-    set_tests_properties(editor debugger execution PROPERTIES RESOURCE_LOCK luaide_port)
+    add_test(NAME program COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
+        "$<TARGET_FILE:LuaIDEGuiTests>" program)
+    set_tests_properties(editor debugger execution program PROPERTIES RESOURCE_LOCK luaide_port)
     add_test(NAME runner COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/runner.py"
         "$<TARGET_FILE:LuaIDERunner>")
 endif()

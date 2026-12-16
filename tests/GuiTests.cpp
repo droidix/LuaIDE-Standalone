@@ -19,6 +19,7 @@
 #include <QTextBlock>
 #include <QDockWidget>
 #include <QFile>
+#include <QFileInfo>
 #include <QTest>
 #include <QTimer>
 
@@ -261,7 +262,7 @@ namespace
                 fail(reason);
             }
         };
-        const auto script = qEnvironmentVariable("LUAIDE_TEST_SCRIPT");
+        auto script = QFileInfo(qEnvironmentVariable("LUAIDE_TEST_SCRIPT")).canonicalFilePath();
         auto findValue = [](QTreeView* tree, const QString& name, const QModelIndex& parent = {}) {
             auto* model = tree->model();
             for (int i = 0; i < model->rowCount(parent); ++i)
@@ -276,6 +277,19 @@ namespace
         auto expectValue = [&](QTreeView* tree, const QString& name, const QString& expected) {
             wait([&] { return findValue(tree, name).data().toString() == expected; }, qPrintable(name + " != " + expected));
         };
+        auto expectNumber = [&](QTreeView* tree, const QString& name, double expected) {
+            wait([&] {
+                bool numeric = false;
+                return findValue(tree, name).data().toDouble(&numeric) == expected && numeric;
+            }, qPrintable(name + " != " + QString::number(expected)));
+        };
+        auto watch = [&](const QString& name) {
+            auto* model = watches->model();
+            if (!model->setData(model->index(model->rowCount() - 1, 0), name))
+            {
+                fail("could not add watch");
+            }
+        };
         auto expectTable = [&](QTreeView* tree, const QString& name) {
             expectValue(tree, name, "{...}");
             auto index = findValue(tree, name).siblingAtColumn(0);
@@ -288,6 +302,20 @@ namespace
         auto frame = [&](int row, int line) {
             return stack->rowCount() > row && stack->item(row, 0)->text().toInt() == line &&
                 stack->item(row, 1)->text() == script;
+        };
+        auto focus = [&](const QString& file) {
+            script = file;
+            wait([&] {
+                view = window->GetCurrentView();
+                return view && QString::fromUtf8(view->m_Info.m_assetId.c_str()) == script;
+            }, qPrintable("could not focus " + file));
+            gutter = view->findChild<LUAEditor::LUAEditorBreakpointWidget*>();
+        };
+        auto toggle = [&](int line) {
+            view->SetCursorPosition(line, 0);
+            const bool previous = gutter->HasBreakpoint(line);
+            trigger("action_togglebreak");
+            wait([&] { return gutter->HasBreakpoint(line) != previous; }, "breakpoint was not toggled");
         };
         auto pause = [&](int line) {
             wait([&] { return action("action_stepin")->isEnabled() && gutter->CurrentlyExecutingLine() == line; },
@@ -320,6 +348,66 @@ namespace
             });
             trigger("actionRunSettings");
         };
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "program")
+        {
+            const QString directory = QFileInfo(script).absolutePath() + "/scripts/";
+            const QString program = directory + "program.lua";
+            LUAEditor::Context_DocumentManagement::Bus::Broadcast(
+                &LUAEditor::Context_DocumentManagement::OnLoadDocument, AZStd::string("scripts/program.lua"), true);
+            focus(program);
+            configure("scripts/program.lua", {}, "working dir");
+            toggle(17);
+            toggle(5);
+            toggle(22);
+            toggle(29);
+            trigger("action_continue");
+            pause(17);
+            expectValue(locals, "row", "{...}");
+            auto row = findValue(locals, "row").siblingAtColumn(0);
+            auto info = findValue(locals, "info", row).siblingAtColumn(0);
+            if (!info.isValid() || findValue(locals, "active", info).data().toString() != "true")
+            {
+                fail("nested table contents");
+            }
+            watch("total");
+            expectNumber(watches, "total", 0);
+            trigger("action_stepin");
+            pause(10);
+            trigger("action_stepin");
+            focus(directory + "modules/counter.lua");
+            pause(4);
+            expectNumber(locals, "delta", 1);
+            trigger("action_stepout");
+            focus(program);
+            pause(11);
+            expectNumber(locals, "nextValue", 4);
+            trigger("action_continue");
+            pause(5);
+            expectNumber(locals, "n", 4);
+            trigger("action_continue");
+            pause(5);
+            expectNumber(locals, "n", 3);
+            if (!frame(1, 6) || !frame(2, 11) || !frame(3, 17))
+            {
+                fail("recursive call stack");
+            }
+            toggle(5);
+            trigger("action_continue");
+            pause(22);
+            expectNumber(locals, "current", 5);
+            expectNumber(watches, "total", 24);
+            trigger("action_continue");
+            pause(29);
+            expectNumber(locals, "last", 7);
+            trigger("action_continue");
+            finished();
+            if (!output->toPlainText().contains("counter\t5\t7"))
+            {
+                fail("unexpected coroutine output");
+            }
+            fprintf(stderr, "Verified cross-file stepping, recursion, globals, nested tables and coroutine locals\n");
+            return;
+        }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "execution")
         {
             auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
@@ -385,16 +473,11 @@ namespace
         {
             fail("runner output missing");
         }
-        view->SetCursorPosition(8, 0);
-        trigger("action_togglebreak");
-        wait([&] { return gutter->HasBreakpoint(8); }, "breakpoint was not added");
+        toggle(8);
         trigger("action_continue");
         pause(8);
         expectTable(locals, "user");
-        if (!watches->model()->setData(watches->model()->index(0, 0), "user"))
-        {
-            fail("could not add watch");
-        }
+        watch("user");
         expectTable(watches, "user");
         const QString screenshot = qEnvironmentVariable("LUAIDE_SCREENSHOT");
         if (!screenshot.isEmpty())

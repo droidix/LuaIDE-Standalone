@@ -85,7 +85,7 @@ def gui_tests(app, test_binary, env, folder):
     sign(test)
     sign(app)
     run('codesign', '--verify', '--deep', '--strict', app)
-    for mode in ('editor', 'debug', 'execution'):
+    for mode in ('editor', 'debug', 'execution', 'program'):
         subprocess.run([sys.executable, ROOT / 'tests/gui.py', driver, mode], env=env, cwd=folder, check=True)
         print('Verified packaged GUI', mode)
 
