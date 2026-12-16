@@ -59,6 +59,7 @@ namespace LUADebugger
         virtual void EnumRegisteredEBuses(const char* scriptContextName);
         // Request enumeration of global methods and properties registered in the current context
         virtual void EnumRegisteredGlobals(const char* scriptContextName);
+        virtual void StartRunner();
         // create a breakpoint.  The debugName is the name that was given when the script was executed and represents
         // the 'document' (or blob of script) that the breakpoint is for.  The line number is relative to the start of that blob.
         // the combination of line number and debug name uniquely identify a debug breakpoint.

@@ -188,6 +188,7 @@ namespace AzFramework
         // ScriptDebugAgentBus
         void RegisterContext(AZ::ScriptContext* sc, const char* name) override;
         void UnregisterContext(AZ::ScriptContext* sc) override;
+        bool IsReadyToExecute() const override { return m_readyToExecute; }
         //////////////////////////////////////////////////////////////////////////
 
     protected:
@@ -227,6 +228,7 @@ namespace AzFramework
             SDA_STATE_DETACHING,
         };
         AZStd::atomic_uint      m_executionState;
+        bool                    m_readyToExecute = false;
     };
     //-------------------------------------------------------------------------
     void ScriptDebugAgent::Init()
@@ -370,6 +372,7 @@ namespace AzFramework
     //-------------------------------------------------------------------------
     void ScriptDebugAgent::Detach()
     {
+        m_readyToExecute = false;
         RemoteToolsInterface::Get()->SendRemoteToolsMessage(
             m_debugger, ScriptDebugAck(AZ_CRC_CE("DetachDebugger"), AZ_CRC_CE("Ack")));
 
@@ -465,7 +468,7 @@ namespace AzFramework
                 }
                 Process();
                 AZ::Interface<AzNetworking::INetworking>::Get()->ForceUpdate();
-                AZStd::this_thread::yield();
+                AZStd::this_thread::sleep_for(AZStd::chrono::milliseconds(1));
             }
 
 #if AZ_TRAIT_AZFRAMEWORK_SHOW_MOUSE_ON_LUA_BREAKPOINT
@@ -493,12 +496,15 @@ namespace AzFramework
             RemoteToolsEndpointInfo sender = RemoteToolsInterface::Get()->GetEndpointInfo(AzFramework::LuaToolsKey, msg->GetSenderTargetId());
 
             // The only message we accept without a target match is AttachDebugger
-            if (!m_debugger.IsIdentityEqualTo(sender))
+            if (!m_curContext || !m_debugger.IsIdentityEqualTo(sender))
             {
                 ScriptDebugRequest* request = azdynamic_cast<ScriptDebugRequest*>(msg.get());
-                if (!request ||
-                    (request->m_request != AZ_CRC_CE("AttachDebugger") &&
-                     request->m_request != AZ_CRC_CE("EnumContexts")))
+                if (!request || !sender.IsValid())
+                {
+                    continue;
+                }
+                if (request->m_request != AZ_CRC_CE("AttachDebugger") &&
+                    request->m_request != AZ_CRC_CE("EnumContexts"))
                 {
                     AZ_TracePrintf(
                         "LUA", "Rejecting msg 0x%x (%s is not the attached debugger)\n", request->m_request, sender.GetDisplayName());
@@ -641,7 +647,7 @@ namespace AzFramework
                 {
                     if (m_executionState == SDA_STATE_PAUSED)
                     {
-                        char bufStackTrace[4096];
+                        char bufStackTrace[4096]{};
                         dbgContext->StackTrace(bufStackTrace, 4096);
                         ScriptDebugCallStackResult response;
                         response.m_callstack = bufStackTrace;
@@ -674,6 +680,11 @@ namespace AzFramework
                     dbgContext->EnumRegisteredEBuses(&ScriptDebugAgentInternal::EnumEBus, &ScriptDebugAgentInternal::EnumEBusSender, &response.m_ebusList);
                     RemoteToolsInterface::Get()->SendRemoteToolsMessage(sender, response);
                     // ExecuteScript
+                }
+                else if (request->m_request == AZ_CRC_CE("StartScript"))
+                {
+                    // FIFO barrier only. The runner owns its entry point and never executes a received blob.
+                    m_readyToExecute = m_executionState == SDA_STATE_RUNNING;
                 }
                 else if (request->m_request == AZ_CRC_CE("ExecuteScript"))
                 {

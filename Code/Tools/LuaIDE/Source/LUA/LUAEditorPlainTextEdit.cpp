@@ -588,14 +588,10 @@ namespace LUAEditor
 
     void LUAEditorPlainTextEdit::UpdateFont(QFont font, int tabSize)
     {
-        QTextCursor currentCursor = textCursor();
-        QFontMetrics metrics(font);
-        QTextCharFormat characterFormat;
-        characterFormat.setFont(font);
-        selectAll();
-        setCurrentCharFormat(characterFormat);
-        setTabStopDistance(metrics.horizontalAdvance(' ') * tabSize);
-        setTextCursor(currentCursor);
+        // Attaching a debugger refreshes the syntax styles. Formatting the
+        // selected text here would dirty the document and add an undo action.
+        document()->setDefaultFont(font);
+        setTabStopDistance(QFontMetrics(font).horizontalAdvance(' ') * tabSize);
     }
 
     void LUAEditorPlainTextEdit::CompletionSelected(const QString& text)

@@ -38,6 +38,7 @@
 #include "LUAEditorSettingsDialog.hxx"
 #include "LUAEditorView.hxx"
 #include "RecentFiles.h"
+#include "RunController.h"
 #include "WatchesPanel.hxx"
 
 #include <AzCore/Component/ComponentApplicationBus.h>
@@ -95,7 +96,23 @@ namespace LUAEditor
         //m_currentTabContextMenuUUID = AZ::Uuid::CreateNull();
         m_gui = azcreate(Ui::LUAEditorMainWindow, ());
         m_gui->setupUi(this);
+        m_runner = new RunController(this, m_gui->m_dockLog);
         SetupLuaFilesPanel();
+        m_gui->menuView->addAction(m_runner->OutputDock()->toggleViewAction());
+        m_gui->action_execute->setShortcuts({ QKeySequence("Alt+F5"), QKeySequence("Ctrl+F5") });
+        m_gui->actionRestart->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+        m_stopAction = new QAction(style()->standardIcon(QStyle::SP_MediaStop), tr("&Stop"), this);
+        m_stopAction->setObjectName("actionStop");
+        m_stopAction->setShortcut(QKeySequence("Shift+F5"));
+        m_gui->menuDebug->insertAction(m_gui->actionRestart, m_stopAction);
+        m_gui->debugToolbar->insertAction(m_gui->actionRestart, m_stopAction);
+        connect(m_stopAction, &QAction::triggered, m_runner, &RunController::Stop);
+        auto* configure = m_gui->menuDebug->addAction(tr("Run and Debug Settings…"), m_runner, &RunController::Configure);
+        configure->setObjectName("actionRunSettings");
+        connect(m_runner, &RunController::Changed, this, [this] { SetGUIToMatch(m_StateTrack); });
+        connect(m_runner, &RunController::RestartRequested, this, [this](const QString& script, bool debug) {
+            LaunchScript(debug, script);
+        });
         m_gui->actionRedo->setShortcuts(QKeySequence::Redo);
         setAcceptDrops(true);
         m_bIgnoreFocusRequests = false;
@@ -375,6 +392,7 @@ namespace LUAEditor
         LUAEditorMainWindowMessages::Handler::BusDisconnect();
         LUABreakpointTrackerMessages::Handler::BusDisconnect();
 
+        delete m_runner;
         azdestroy(m_gui);
 
     }
@@ -425,6 +443,7 @@ namespace LUAEditor
             m_gui->m_assetBrowserTreeView->setRootIndex(m_fileModel->setRootPath(path));
             m_lastOpenFilePath = path.toUtf8().constData();
             QSettings().setValue("workspace/folder", path);
+            m_runner->SetFolder(path);
         }
     }
 
@@ -764,19 +783,28 @@ namespace LUAEditor
 
 
     // debug menu items
-    void LUAEditorMainWindow::ExecuteScript(bool executeLocally)
+    void LUAEditorMainWindow::LaunchScript(bool debug, const QString& previous)
     {
-        if (m_lastFocusedAssetId.empty())
+        const QString path = previous.isEmpty() ? m_runner->Entry(QString::fromUtf8(m_lastFocusedAssetId.c_str())) : previous;
+        const AZStd::string id(path.toUtf8().constData());
+        if (auto it = m_dOpenLUAView.find(id); it != m_dOpenLUAView.end())
         {
-            return;
+            auto* view = it->second.luaViewWidget();
+            if (view->IsModified() || !QFileInfo::exists(path))
+            {
+                if (!view->IsReadOnly() && SyncDocumentToContext(id))
+                {
+                    Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::OnSaveDocument, id, false, false);
+                }
+                if (view->IsModified() || !QFileInfo::exists(path))
+                {
+                    QMessageBox::warning(this, tr("Launch failed"), tr("Could not save %1").arg(path));
+                    return;
+                }
+            }
         }
-        if (SyncDocumentToContext(m_lastFocusedAssetId))
-        {
-            Context_DebuggerManagement::Bus::Broadcast(
-                &Context_DebuggerManagement::Bus::Events::ExecuteScriptBlob, m_lastFocusedAssetId, executeLocally);
-        }
+        m_runner->Start(path, debug);
     }
-
 
     void LUAEditorMainWindow::OnRemoteToolsEndpointListChanged()
     {
@@ -793,37 +821,12 @@ namespace LUAEditor
 
     void LUAEditorMainWindow::OnDebugExecute()
     {
-        if (m_lastFocusedAssetId.empty())
-        {
-            return;
-        }
-
-        LUAViewWidget* view = GetCurrentView();
-        if (view)
-        {
-            view->UpdateCurrentExecutingLine(-1);
-        }
-
-        TrackedLUAViewMap::iterator viewInfoIter = m_dOpenLUAView.find(m_lastFocusedAssetId);
-
-        if (viewInfoIter != m_dOpenLUAView.end())
-        {
-            ExecuteScript(true);
-        }
+        LaunchScript(false);
     }
 
-    void LUAEditorMainWindow::OnDebugExecuteOnTarget()
+    void LUAEditorMainWindow::OnDebugRestart()
     {
-        if (m_lastFocusedAssetId.empty())
-        {
-            return;
-        }
-
-        LUAViewWidget* view = GetCurrentView();
-        if (view)
-        {
-            view->UpdateCurrentExecutingLine(-1);
-        }
+        m_runner->Restart();
     }
 
     // execution control
@@ -842,7 +845,14 @@ namespace LUAEditor
 
     void LUAEditorMainWindow::OnDebugContinueRunning()
     {
-        LUAEditorDebuggerMessages::Bus::Broadcast(&LUAEditorDebuggerMessages::Bus::Events::DebugRunContinue);
+        if (m_StateTrack.atBreak)
+        {
+            LUAEditorDebuggerMessages::Bus::Broadcast(&LUAEditorDebuggerMessages::Bus::Events::DebugRunContinue);
+        }
+        else
+        {
+            LaunchScript(true);
+        }
     }
 
     void LUAEditorMainWindow::OnDebugStepOver()
@@ -1956,6 +1966,7 @@ namespace LUAEditor
         AZ_TracePrintf(LUAEditorDebugName, "LUAEditorMainWindow::OnConnectedToTarget()\n");
 
         m_StateTrack.targetConnected = true;
+        m_runner->SetConnected(true);
         m_StateTrack.debuggerAttached = false;
         m_StateTrack.scriptRunning = false;
         m_StateTrack.atBreak = false;
@@ -1967,6 +1978,7 @@ namespace LUAEditor
         AZ_TracePrintf(LUAEditorDebugName, "LUAEditorMainWindow::OnDisconnectedFromTarget()\n");
 
         m_StateTrack.targetConnected = false;
+        m_runner->SetConnected(false);
         m_StateTrack.debuggerAttached = false;
         m_StateTrack.scriptRunning = false;
         m_StateTrack.atBreak = false;
@@ -2027,7 +2039,6 @@ namespace LUAEditor
             m_gui->actionSaveAs->setEnabled(true);
             m_gui->actionCheckOut->setEnabled(true);
             m_gui->actionGoToLine->setEnabled(true);
-            m_gui->action_execute->setEnabled(true);
             m_gui->action_togglebreak->setEnabled(true);
         }
         else
@@ -2043,7 +2054,6 @@ namespace LUAEditor
             m_gui->actionSaveAs->setEnabled(false);
             m_gui->actionCheckOut->setEnabled(false);
             m_gui->actionGoToLine->setEnabled(false);
-            m_gui->action_execute->setEnabled(false);
             m_gui->action_togglebreak->setEnabled(false);
         }
 
@@ -2068,87 +2078,18 @@ namespace LUAEditor
             }
         }
 
-        if (!track.targetConnected)
-        {
-            m_pContextButton->setEnabled(false);
-            m_pDebugAttachmentButton->setEnabled(false);
-            m_gui->action_continue->setEnabled(false);
-            m_gui->action_ExecuteOnTarget->setEnabled(false);
-            m_gui->action_stepover->setEnabled(false);
-            m_gui->action_stepin->setEnabled(false);
-            m_gui->action_stepout->setEnabled(false);
-
-            // EARLY OUT
-            return;
-        }
-
-        // TARGET CONNECTED TRUE IS ASSUMED BEYOND THIS POINT
-
-        m_pContextButton->setEnabled(true);
-        m_pDebugAttachmentButton->setEnabled(true);
-
-        if (!track.debuggerAttached)
-        {
-            m_gui->action_ExecuteOnTarget->setEnabled(false);
-            m_gui->action_stepover->setEnabled(false);
-            m_gui->action_stepin->setEnabled(false);
-            m_gui->action_stepout->setEnabled(false);
-            m_gui->action_continue->setEnabled(false);
-            // EARLY OUT
-            return;
-        }
-
-        // DEBUGGER ATTACHED TRUE IS ASSUMED BEYOND THIS POINT
-
-        if (track.scriptRunning)
-        {
-            if (track.atBreak) // running script and at a break
-            {
-                m_gui->action_ExecuteOnTarget->setEnabled(false);
-                m_gui->action_stepover->setEnabled(true);
-                m_gui->action_stepin->setEnabled(true);
-                m_gui->action_stepout->setEnabled(true);
-                m_gui->action_continue->setEnabled(true);
-            }
-            else // running script and NOT at a break
-            {
-                m_gui->action_ExecuteOnTarget->setEnabled(true);
-                m_gui->action_stepover->setEnabled(false);
-                m_gui->action_stepin->setEnabled(false);
-                m_gui->action_stepout->setEnabled(false);
-                m_gui->action_continue->setEnabled(false); // this will make it execute remotely...
-            }
-        }
-        else // script NOT running
-        {
-            if (track.atBreak) // script is NOT running and we're at a break
-            {
-                m_gui->action_ExecuteOnTarget->setEnabled(false);
-                m_gui->action_stepover->setEnabled(track.hasExecuted);
-                m_gui->action_stepin->setEnabled(track.hasExecuted);
-                m_gui->action_stepout->setEnabled(track.hasExecuted);
-                m_gui->action_continue->setEnabled(track.hasExecuted);
-            }
-            else // script is NOT running and NOT at a break
-            {
-                if (track.atLeastOneFileOpen)
-                {
-                    m_gui->action_ExecuteOnTarget->setEnabled(true);
-                    m_gui->action_stepover->setEnabled(track.hasExecuted);
-                    m_gui->action_stepin->setEnabled(track.hasExecuted);
-                    m_gui->action_stepout->setEnabled(track.hasExecuted);
-                    m_gui->action_continue->setEnabled(track.hasExecuted);
-                }
-                else // NO files open
-                {
-                    m_gui->action_ExecuteOnTarget->setEnabled(false);
-                    m_gui->action_stepover->setEnabled(false);
-                    m_gui->action_stepin->setEnabled(false);
-                    m_gui->action_stepout->setEnabled(false);
-                    m_gui->action_continue->setEnabled(false);
-                }
-            }
-        }
+        const bool canLaunch = !m_runner->IsBusy() && !track.targetConnected && (track.atLeastOneFileOpen || m_runner->HasEntry());
+        const bool paused = track.debuggerAttached && track.atBreak;
+        m_pContextButton->setEnabled(track.targetConnected);
+        m_pDebugAttachmentButton->setEnabled(track.targetConnected);
+        m_gui->action_execute->setEnabled(canLaunch);
+        m_gui->action_continue->setEnabled(canLaunch || paused);
+        m_gui->action_continue->setText(paused ? tr("&Continue") : tr("&Debug Script"));
+        m_gui->action_stepover->setEnabled(paused);
+        m_gui->action_stepin->setEnabled(paused);
+        m_gui->action_stepout->setEnabled(paused);
+        m_gui->actionRestart->setEnabled(m_runner->CanRestart() && (!track.targetConnected || m_runner->IsBusy()));
+        m_stopAction->setEnabled(m_runner->IsBusy());
     }
 
     bool LUAEditorMainWindow::HasAtLeastOneFileOpen() const

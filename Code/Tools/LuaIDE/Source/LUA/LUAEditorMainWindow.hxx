@@ -68,6 +68,7 @@ namespace LUAEditor
     class LUAViewWidget;
     class LUAEditorSettingsDialog;
     class DebugAttachmentButtonAction;
+    class RunController;
 
     //////////////////////////////////////////////////////////////////////////
     //Main Window
@@ -168,7 +169,7 @@ namespace LUAEditor
 
         void OnRemoteToolsEndpointListChanged();
         void OnDebugExecute();
-        void OnDebugExecuteOnTarget();
+        void OnDebugRestart();
 
         // execution control
         void OnDebugToggleBreakpoint();
@@ -389,7 +390,9 @@ namespace LUAEditor
         //////////////////////////////////////////////////////////////////////////
         // Debugging
     private:
-        void ExecuteScript(bool locally);
+        RunController* m_runner = nullptr;
+        QAction* m_stopAction = nullptr;
+        void LaunchScript(bool debug, const QString& previous = {});
 
         //////////////////////////////////////////////////////////////////////////
         //finding

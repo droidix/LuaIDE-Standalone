@@ -7,6 +7,8 @@
 #include <memory>
 #include <string_view>
 
+int RunWithDebugger(AZ::ScriptContext& context, int count);
+
 namespace
 {
     namespace fs = std::filesystem;
@@ -29,7 +31,7 @@ namespace
         return 1;
     }
 
-    int Run(const fs::path& script, const char* executable, int count, char** args)
+    int Run(const fs::path& script, const char* executable, int count, char** args, bool debug)
     {
         std::unique_ptr<lua_State, decltype(&lua_close)> vm(luaL_newstate(), lua_close);
         auto* state = vm.get();
@@ -82,7 +84,7 @@ namespace
             {
                 lua_pushstring(state, args[i]);
             }
-            status = lua_pcall(state, count, 0, 1);
+            status = debug ? RunWithDebugger(context, count) : lua_pcall(state, count, 0, 1);
         }
         if (status != LUA_OK)
         {
@@ -98,7 +100,8 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::setvbuf(stderr, nullptr, _IONBF, 0);
-    constexpr auto usage = "Usage: LuaIDERunner [--cwd directory] [--] script.lua [args...]\n";
+    constexpr auto usage = "Usage: LuaIDERunner [--debug] [--cwd directory] [--] script.lua [args...]\n";
+    bool debug = false;
     int index = 1;
     std::error_code error;
     while (index < argc)
@@ -114,7 +117,12 @@ int main(int argc, char** argv)
             std::fputs(usage, stdout);
             return 0;
         }
-        if (option == "--cwd" && index + 1 < argc)
+        if (option == "--debug")
+        {
+            debug = true;
+            ++index;
+        }
+        else if (option == "--cwd" && index + 1 < argc)
         {
             fs::current_path(argv[index + 1], error);
             if (error)
@@ -146,5 +154,5 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "%s: %s\n", argv[index], error ? error.message().c_str() : "Expected a file");
         return 2;
     }
-    return Run(script, argv[0], argc - index - 1, argv + index + 1);
+    return Run(script, argv[0], argc - index - 1, argv + index + 1, debug);
 }

@@ -24,6 +24,8 @@ namespace AzFramework
 
         virtual void RegisterContext(AZ::ScriptContext* sc, const char* name) = 0;  // Tells the agent that a new script context is available for debugging.
         virtual void UnregisterContext(AZ::ScriptContext* sc) = 0;  // Remove a script context from the agent's list.
+        //! True after the debugger has sent all initial breakpoints for a standalone script.
+        virtual bool IsReadyToExecute() const = 0;
     };
     typedef AZ::EBus<ScriptDebugAgentEvents> ScriptDebugAgentBus;
 }   // namespace AzFramework

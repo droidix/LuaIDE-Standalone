@@ -6,11 +6,16 @@
 
 #include <Source/LUA/LUAEditorSettingsDialog.hxx>
 #include <Source/LUA/CodeCompletion/LUACompletionModel.hxx>
+#include <Source/LUA/DebugAttachmentButton.hxx>
 #include <QAction>
 #include <QApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTableWidget>
+#include <QTreeView>
 #include <QTextBlock>
 #include <QDockWidget>
 #include <QFile>
@@ -25,6 +30,8 @@ namespace
         fflush(nullptr);
         std::_Exit(1);
     }
+
+    void verifyDebug(LUAEditor::LUAEditorMainWindow* window);
 
     void verify()
     {
@@ -73,6 +80,12 @@ namespace
             fail("active document or gutters missing");
         }
 
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") != "editor")
+        {
+            verifyDebug(window);
+            window->close();
+            return;
+        }
         auto* doc = editor->document();
         if (doc->findBlockByNumber(1).layout()->formats().size() < 2)
         {
@@ -206,7 +219,241 @@ namespace
         });
         dialogs->start(200);
         QTimer::singleShot(800, QCoreApplication::instance(), verify);
-        QTimer::singleShot(20000, QCoreApplication::instance(), [] { fail("timeout"); });
+        QTimer::singleShot(50000, QCoreApplication::instance(), [] { fail("timeout"); });
     }
 }
 Q_COREAPP_STARTUP_FUNCTION(schedule)
+
+namespace
+{
+    void verifyDebug(LUAEditor::LUAEditorMainWindow* window)
+    {
+        auto* output = window->findChild<QPlainTextEdit*>("scriptOutput");
+        auto* view = window->GetCurrentView();
+        auto* gutter = view->findChild<LUAEditor::LUAEditorBreakpointWidget*>();
+        auto* stack = window->findChild<QTableWidget*>("stackTableView");
+        auto* locals = window->findChild<QTreeView*>("localsTreeView");
+        auto* watches = window->findChild<QTreeView*>("watchTreeView");
+        for (auto* name : { "stackDockWidget", "localsDockWidget", "watchDockWidget" })
+        {
+            window->findChild<QDockWidget*>(name)->show();
+        }
+        auto action = [&](const char* name) {
+            auto* item = window->findChild<QAction*>(name);
+            if (!item)
+            {
+                fail(name);
+            }
+            return item;
+        };
+        auto trigger = [&](const char* name) {
+            fprintf(stderr, "Trigger %s\n", name);
+            if (!action(name)->isEnabled())
+            {
+                fail(name);
+            }
+            action(name)->trigger();
+        };
+        auto wait = [&](auto condition, const char* reason) {
+            if (!QTest::qWaitFor(condition, 6000))
+            {
+                fprintf(stderr, "Runner output:\n%s\nCurrent line %d\n", qPrintable(output->toPlainText()), gutter->CurrentlyExecutingLine());
+                fail(reason);
+            }
+        };
+        const auto script = qEnvironmentVariable("LUAIDE_TEST_SCRIPT");
+        auto findValue = [](QTreeView* tree, const QString& name, const QModelIndex& parent = {}) {
+            auto* model = tree->model();
+            for (int i = 0; i < model->rowCount(parent); ++i)
+            {
+                if (model->index(i, 0, parent).data().toString() == name)
+                {
+                    return model->index(i, 1, parent);
+                }
+            }
+            return QModelIndex{};
+        };
+        auto expectValue = [&](QTreeView* tree, const QString& name, const QString& expected) {
+            wait([&] { return findValue(tree, name).data().toString() == expected; }, qPrintable(name + " != " + expected));
+        };
+        auto expectTable = [&](QTreeView* tree, const QString& name) {
+            expectValue(tree, name, "{...}");
+            auto index = findValue(tree, name).siblingAtColumn(0);
+            tree->expand(index);
+            if (!tree->isExpanded(index) || findValue(tree, "name", index).data().toString() != "LuaIDE")
+            {
+                fail("table expansion or name field");
+            }
+        };
+        auto frame = [&](int row, int line) {
+            return stack->rowCount() > row && stack->item(row, 0)->text().toInt() == line &&
+                stack->item(row, 1)->text() == script;
+        };
+        auto pause = [&](int line) {
+            wait([&] { return action("action_stepin")->isEnabled() && gutter->CurrentlyExecutingLine() == line; },
+                "debugger did not pause at expected line");
+            wait([&] { return frame(0, line); }, "incorrect top stack frame");
+            int cursorLine, column;
+            view->GetCursorPosition(cursorLine, column);
+            fprintf(stderr, "Paused at line %d cursor %d\n", line, cursorLine);
+            if (cursorLine != line || view->IsModified() || !action("actionStop")->isEnabled())
+            {
+                fail("editor position, modified flag or stop action");
+            }
+        };
+        auto finished = [&] {
+            wait([&] { return action("action_execute")->isEnabled() && !action("actionStop")->isEnabled() &&
+                !action("action_stepin")->isEnabled() && stack->rowCount() == 0 && locals->model()->rowCount() == 0 &&
+                gutter->CurrentlyExecutingLine() == -1; }, "runner or debugger did not shut down cleanly");
+        };
+        auto configure = [&](QString entry, QString arguments = {}, QString cwd = {}) {
+            QTimer::singleShot(0, window, [=] {
+                auto* dialog = window->findChild<QDialog*>("runSettings");
+                if (!dialog)
+                {
+                    fail("settings dialog missing");
+                }
+                dialog->findChild<QLineEdit*>("runEntry")->setText(entry);
+                dialog->findChild<QLineEdit*>("runArguments")->setText(arguments);
+                dialog->findChild<QLineEdit*>("runWorkingDirectory")->setText(cwd);
+                dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            });
+            trigger("actionRunSettings");
+        };
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "execution")
+        {
+            auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+            editor->moveCursor(QTextCursor::End);
+            editor->insertPlainText("print('active file edit')\n");
+            trigger("action_execute");
+            finished();
+            if (view->IsModified() || !output->toPlainText().contains("active file edit"))
+            {
+                fail("edited entry was not saved and run");
+            }
+            configure("scripts/arguments.lua", R"("hello world" --title)", "working dir");
+            trigger("action_execute");
+            finished();
+            if (!output->toPlainText().contains("from working directory\thello world\t--title") ||
+                !output->toPlainText().contains("stderr from Lua"))
+            {
+                fail(qPrintable("entry settings or stream capture " + output->toPlainText()));
+            }
+            configure("scripts/program.lua", {}, "working dir");
+            trigger("action_continue");
+            finished();
+            if (!output->toPlainText().contains("first\t24\t24") || !output->toPlainText().contains("counter\t5\t7"))
+            {
+                fail(qPrintable("modules, recursion, closures or coroutines " + output->toPlainText()));
+            }
+            for (const QString& file : { QString("syntax-error.lua"), QString("runtime-error.lua") })
+            {
+                configure("scripts/" + file);
+                trigger("action_continue");
+                finished();
+                if (!output->toPlainText().contains(file + ":") || !output->toPlainText().contains("Exited with code 1"))
+                {
+                    fail(qPrintable("script error reporting " + output->toPlainText()));
+                }
+            }
+            configure("scripts/loop.lua");
+            trigger("action_execute");
+            auto running = [&] { return output->toPlainText().contains("Running until stopped"); };
+            wait(running, "infinite loop did not start");
+            trigger("actionRestart");
+            wait([&] { return !running(); }, "restart did not reset output");
+            wait(running, "infinite loop did not restart");
+            trigger("actionStop");
+            finished();
+            trigger("action_continue");
+            wait(running, "loop did not start under debugger");
+            trigger("actionStop");
+            finished();
+            configure({}, "again");
+            trigger("action_continue");
+            finished();
+            if (!output->toPlainText().contains("Hello, again!"))
+            {
+                fail("could not debug after target disconnection");
+            }
+            fprintf(stderr, "Verified settings, autosave, streams, errors, stop, restart and disconnection\n");
+            return;
+        }
+        trigger("action_execute");
+        wait([&] { return output->toPlainText().contains("Exited with code 0"); }, "run command failed");
+        if (!output->toPlainText().contains("Hello, LuaIDE!"))
+        {
+            fail("runner output missing");
+        }
+        view->SetCursorPosition(8, 0);
+        trigger("action_togglebreak");
+        wait([&] { return gutter->HasBreakpoint(8); }, "breakpoint was not added");
+        trigger("action_continue");
+        pause(8);
+        expectTable(locals, "user");
+        if (!watches->model()->setData(watches->model()->index(0, 0), "user"))
+        {
+            fail("could not add watch");
+        }
+        expectTable(watches, "user");
+        const QString screenshot = qEnvironmentVariable("LUAIDE_SCREENSHOT");
+        if (!screenshot.isEmpty())
+        {
+            window->grab().save(screenshot);
+        }
+        trigger("action_stepin");
+        pause(3);
+        expectTable(locals, "person");
+        if (!frame(1, 8))
+        {
+            fail("missing caller frame");
+        }
+        stack->doubleClicked(stack->model()->index(1, 1));
+        auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+        if (editor->document()->findBlock(editor->textCursor().selectionStart()).blockNumber() != 7)
+        {
+            fail("stack navigation with spaces in path");
+        }
+        trigger("action_stepover");
+        pause(4);
+        expectValue(locals, "message", "Hello, LuaIDE");
+        trigger("action_stepout");
+        pause(9);
+        expectValue(locals, "text", "Hello, LuaIDE!");
+        expectTable(watches, "user");
+        trigger("action_continue");
+        finished();
+        if (!output->toPlainText().contains("Hello, LuaIDE!") || !output->toPlainText().contains("Exited with code 0"))
+        {
+            fail("continue to completion");
+        }
+
+        trigger("actionRestart");
+        pause(8);
+        trigger("action_stepover");
+        pause(9);
+        expectValue(locals, "text", "Hello, LuaIDE!");
+        trigger("actionRestart");
+        pause(8);
+        auto* attach = window->findChild<LUAEditor::DebugAttachmentButton*>();
+        if (!attach || !attach->isEnabled() || !attach->text().contains("ON"))
+        {
+            fail("target attachment");
+        }
+        attach->click();
+        finished();
+        if (!output->toPlainText().contains("Hello, LuaIDE!") || !attach->text().contains("OFF"))
+        {
+            fail("detach did not resume the script");
+        }
+        trigger("action_continue");
+        pause(8);
+        trigger("actionStop");
+        finished();
+        if (!output->toPlainText().contains("[Stopped]"))
+        {
+            fail("stop paused target");
+        }
+        fprintf(stderr, "Verified debugger controls, source, stack, locals, watches, detach, restart and stop\n");
+    }
+}

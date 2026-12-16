@@ -164,10 +164,8 @@ void DHWatchesWidget::BreakpointHit(const LUAEditor::Breakpoint& bp)
     }
     else // m_OperatingMode == WATCHES_MODE_LOCALS
     {
-        if (isVisible())
-        {
-            LUAEditor::LUAEditorDebuggerMessagesRequestBus::Broadcast(&LUAEditor::LUAEditorDebuggerMessages::EnumLocals);
-        }
+        // Users often open the Locals panel after a breakpoint has already hit.
+        LUAEditor::LUAEditorDebuggerMessagesRequestBus::Broadcast(&LUAEditor::LUAEditorDebuggerMessages::EnumLocals);
     }
 }
 

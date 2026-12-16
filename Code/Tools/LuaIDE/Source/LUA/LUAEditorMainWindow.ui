@@ -101,7 +101,7 @@
 				<addaction name="action_stepin"/>
 				<addaction name="action_stepout"/>
 				<addaction name="separator"/>
-				<addaction name="action_ExecuteOnTarget"/>
+				<addaction name="actionRestart"/>
 				<addaction name="action_execute"/>
 				<addaction name="separator"/>
 			</widget>
@@ -699,7 +699,8 @@
 			<addaction name="action_stepin"/>
 			<addaction name="action_stepout"/>
 			<addaction name="separator"/>
-			<addaction name="action_ExecuteOnTarget"/>
+			<addaction name="action_execute"/>
+			<addaction name="actionRestart"/>
 		</widget>
 		<widget class="QDockWidget" name="classReferenceDockWidget">
 			<property name="windowTitle">
@@ -1099,29 +1100,29 @@
 				</iconset>
 			</property>
 			<property name="text">
-				<string>Run In &amp;Editor</string>
+				<string>&amp;Run Without Debugging</string>
 			</property>
 			<property name="toolTip">
-				<string>Run the current script in this editor</string>
+				<string>Run the entry script in LuaIDERunner</string>
 			</property>
 			<property name="shortcut">
 				<string>Alt+F5</string>
 			</property>
 		</action>
-		<action name="action_ExecuteOnTarget">
+		<action name="actionRestart">
 			<property name="icon">
 				<iconset resource="../../../../Framework/AzToolsFramework/AzToolsFramework/UI/LegacyFramework/Resources/sharedResources.qrc">
 					<normaloff>:/general/control_play_remote</normaloff>:/general/control_play_remote
 				</iconset>
 			</property>
 			<property name="text">
-				<string>Run On &amp;Target</string>
+				<string>&amp;Restart</string>
 			</property>
 			<property name="toolTip">
-				<string>Send this script to the target and run it</string>
+				<string>Restart the last run or debug session</string>
 			</property>
 			<property name="shortcut">
-				<string>Ctrl+F5</string>
+				<string>Ctrl+Shift+F5</string>
 			</property>
 		</action>
 		<action name="action_togglebreak">
@@ -1144,7 +1145,7 @@
 				</iconset>
 			</property>
 			<property name="text">
-				<string>&amp;Run/Continue</string>
+				<string>&amp;Debug / Continue</string>
 			</property>
 			<property name="shortcut">
 				<string>F5</string>
@@ -1766,10 +1767,10 @@
 			</hints>
 		</connection>
 		<connection>
-			<sender>action_ExecuteOnTarget</sender>
+			<sender>actionRestart</sender>
 			<signal>triggered()</signal>
 			<receiver>LUAEditorMainWindow</receiver>
-			<slot>OnDebugExecuteOnTarget()</slot>
+			<slot>OnDebugRestart()</slot>
 			<hints>
 				<hint type="sourcelabel">
 					<x>-1</x>
@@ -2048,7 +2049,7 @@
 		<slot>OnFileMenuNew()</slot>
 		<slot>OnFileMenuSaveAs()</slot>
 		<slot>OnDebugExecute()</slot>
-		<slot>OnDebugExecuteOnTarget()</slot>
+		<slot>OnDebugRestart()</slot>
 		<slot>OnDebugContinueRunning()</slot>
 		<slot>OnDebugToggleBreak()</slot>
 		<slot>OnDebugStepOver()</slot>

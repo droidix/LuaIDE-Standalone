@@ -320,6 +320,15 @@ namespace LUADebugger
         }
     }
 
+    void Component::StartRunner()
+    {
+        AzFramework::RemoteToolsEndpointInfo targetInfo;
+        if (m_remoteTools && GetDesiredTarget(targetInfo) && AZStd::string_view(targetInfo.GetDisplayName()) == "LuaIDERunner")
+        {
+            m_remoteTools->SendRemoteToolsMessage(targetInfo, AzFramework::ScriptDebugRequest(AZ_CRC_CE("StartScript")));
+        }
+    }
+
     void Component::CreateBreakpoint(const AZStd::string& debugName, int lineNumber)
     {
         // register a breakpoint.

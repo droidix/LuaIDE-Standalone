@@ -16,6 +16,7 @@
 #include <AzFramework/Translation/TranslationDef.h>
 
 #include <AzNetworking/Framework/INetworking.h>
+#include <AzNetworking/AutoGen/CorePackets.AutoPackets.h>
 #include <AzNetworking/Utilities/CidrAddress.h>
 
 #include <Source/AutoGen/RemoteTools.AutoPackets.h>
@@ -520,6 +521,11 @@ namespace RemoteTools
         [[maybe_unused]] const AzNetworking::IPacketHeader& packetHeader,
         [[maybe_unused]] AzNetworking::ISerializer& serializer)
     {
+        // TCP passes the initial core packet here as well as to ValidateConnect.
+        if (packetHeader.GetPacketType() == CorePackets::InitiateConnectionPacket::Type)
+        {
+            return AzNetworking::PacketDispatchResult::Skipped;
+        }
         return RemoteToolsPackets::DispatchPacket(connection, packetHeader, serializer, *this);
     }
 
@@ -545,8 +551,12 @@ namespace RemoteTools
                     if (endpointIt->second.GetNetworkId() == static_cast<AZ::u32>(connection->GetConnectionId()))
                     {
                         AzFramework::RemoteToolsEndpointInfo ti = endpointIt->second;
-                        registryIt->second.m_endpointLeftEvent.Signal(ti);
                         container.extract(endpointIt);
+                        if (registryIt->second.m_lastTarget.GetNetworkId() == ti.GetNetworkId())
+                        {
+                            SetDesiredEndpoint(registryIt->first, 0);
+                        }
+                        registryIt->second.m_endpointLeftEvent.Signal(ti);
                         break;
                     }
                 }

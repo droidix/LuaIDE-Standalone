@@ -39,6 +39,7 @@ namespace LUAEditor
         
         //set to -1 to disable
         void SetCurrentlyExecutingLine(int lineNumber) { m_currentExecLine = lineNumber; }
+        int CurrentlyExecutingLine() const { return m_currentExecLine; }
 
         bool HasBreakpoint(int lineNumber) const;
         void AddBreakpoint(int lineNumber);

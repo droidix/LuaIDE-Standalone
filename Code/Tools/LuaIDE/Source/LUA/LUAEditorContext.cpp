@@ -35,6 +35,7 @@
 #include <Source/LUA/LUALocalsTrackerMessages.h>
 
 #include <QMessageBox>
+#include <QRegularExpression>
 #include <regex>
 
 #include "LUAEditorContextInterface.h"
@@ -519,12 +520,12 @@ namespace LUAEditor
         }
     }
 
-    void Context::DesiredTargetChanged([[maybe_unused]] AZ::u32 newTargetID, AZ::u32 oldTargetID)
+    void Context::DesiredTargetChanged(AZ::u32 newTargetID, AZ::u32 oldTargetID)
     {
         AZ_TracePrintf(LUAEditorDebugName, "Context::RemoteTargetChanged()\n");
 
         // If there's no prior target, there's nothing to detach
-        if (oldTargetID != 0)
+        if (oldTargetID != 0 && newTargetID != 0)
         {
             RequestDetachDebugger();
         }
@@ -541,20 +542,8 @@ namespace LUAEditor
     //StackTracker Request Messages
     void Context::RequestStackClicked(const AZStd::string& stackString, int lineNumber)
     {
-        // incoming display string looks like this:
-        /*
-        "[Lua] gameinfo\script\player\playercharacter_strider (587) : PreStateTick(37BA18D8, 0.033333)"
-        */
-        // outgoing string for the asset name should look like this:
-        /*
-        "gameinfo\script\player\playercharacter_strider"
-        */
-
-        QString script = stackString.c_str();
-        script = script.right(script.length() - 6);
-        script = script.left(script.indexOf(" "));
-
-        RequestEditorFocus(script.toUtf8().data(), lineNumber);
+        // The stack panel already extracted the full script filename.
+        RequestEditorFocus(stackString, lineNumber);
     }
 
     //////////////////////////////////////////////////////////////////////////
@@ -591,15 +580,11 @@ namespace LUAEditor
             if (!fileFound)
             {
                 // the document was probably closed.
-                if (foundAbsolutePath)
+                AssetOpenRequested(absolutePath, foundAbsolutePath);
+                if (!m_documentInfoMap.contains(absolutePath))
                 {
-                    AssetOpenRequested(absolutePath, true);
+                    return;
                 }
-                else
-                {
-                    AssetOpenRequested(relativePath, true);
-                }
-                return;
             }
         }
 
@@ -1752,6 +1737,7 @@ namespace LUAEditor
         LUAWatchesDebuggerMessages::Bus::Broadcast(&LUAWatchesDebuggerMessages::Bus::Events::OnDebuggerAttached);
 
         SynchronizeBreakpoints();
+        LUAEditorDebuggerMessages::Bus::Broadcast(&LUAEditorDebuggerMessages::StartRunner);
     }
 
     void Context::OnDebuggerRefused()
@@ -1765,7 +1751,11 @@ namespace LUAEditor
 
     void Context::OnDebuggerDetached()
     {
-        //AZ_TracePrintf(LUAEditorDebugName, "Context::OnDebuggerDetached()\n");
+        LUAStackTrackerMessages::Bus::Broadcast(&LUAStackTrackerMessages::StackClear);
+        if (m_pLUAEditorMainWindow)
+        {
+            m_pLUAEditorMainWindow->MoveProgramCursor("", -1);
+        }
 
         LUAEditorMainWindowMessages::Bus::Broadcast(&LUAEditorMainWindowMessages::Bus::Events::OnDisconnectedFromDebugger);
         Context_ControlManagement::Bus::Broadcast(&Context_ControlManagement::Bus::Events::OnDebuggerDetached);
@@ -2103,99 +2093,27 @@ namespace LUAEditor
 
         LUAEditor::StackList sl;
 
-        for (size_t i = 0; i < callstack.size(); ++i)
+        // The Lua agent emits "[Lua] @file (line) : function(args)".
+        // Match the line suffix so spaces and parentheses in paths survive.
+        static const QRegularExpression luaFrame(R"(^\[[^\]]+\] @(.+) \(([0-9]+)\) : )");
+        static const QRegularExpression nativeFrame(R"(^([^\[].*?)\s*\(([0-9]+)\))");
+        for (const auto& frame : callstack)
         {
-            //AZ_TracePrintf(LUAEditorDebugName, "stack[%d] %s\n", i, callstack[i].c_str());
-            const char* stackLine = callstack[i].c_str();
-
-            // strings starting with a pointer address aren't useful and break the format
-            if (stackLine)
+            const auto text = QString::fromUtf8(frame.c_str());
+            const auto match = text.startsWith('[') ? luaFrame.match(text) : nativeFrame.match(text);
+            if (match.hasMatch())
             {
-                const size_t tempSize = 4096;
-
-                if (!isdigit(stackLine[0]))
-                {
-                    if (stackLine[0] == '[')
-                    {
-                        // LUA format
-                        LUAEditor::StackEntry s;
-
-                        const char* fb = strchr(stackLine, '@');
-                        if (fb)
-                        {
-                            ++fb;
-                            const char* fe = strchr(fb, '(');
-                            if (fe)
-                            {
-                                char temp[tempSize];
-                                --fe;
-                                memcpy(temp, fb, fe - fb);
-                                temp[ fe - fb ] = 0;
-                                s.m_blob = temp;
-
-                                int line = 0;
-                                const char* ns = strchr(stackLine, '(');
-                                if (ns)
-                                {
-                                    ++ns;
-                                    line = atoi(ns) - 1; // -1 offset to bridge editor vs display
-                                }
-
-                                s.m_blobLine = line;
-                                sl.push_back(s);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // standard VS format
-                        LUAEditor::StackEntry s;
-
-                        const char* fb = stackLine;
-                        const char* fe = strchr(fb, '(');
-                        if (fe)
-                        {
-                            char temp[tempSize];
-                            --fe;
-                            ptrdiff_t pdt = fe - fb;
-                            if (pdt < (tempSize - 1))
-                            {
-                                memcpy(temp, fb, pdt);
-                                temp[ pdt ] = 0;
-                                s.m_blob = stackLine;
-                            }
-                            else
-                            {
-                                pdt = tempSize - 5;
-                                memcpy(temp, fb, pdt);
-                                temp[ pdt++ ] = '.';
-                                temp[ pdt++ ] = '.';
-                                temp[ pdt++ ] = '.';
-                                temp[ pdt ] = 0;
-                                s.m_blob = stackLine;
-                            }
-
-                            int line = 0;
-                            const char* ns = strchr(stackLine, '(');
-                            if (ns)
-                            {
-                                ++ns;
-                                line = atoi(ns) - 1; // -1 offset to bridge editor vs display
-                            }
-
-                            s.m_blobLine = line;
-                            sl.push_back(s);
-                        }
-                    }
-                }
-                else
-                {
-                    // function pointers
-                    LUAEditor::StackEntry s;
-                    s.m_blobLine = 0;
-                    s.m_blob = stackLine;
-                    sl.push_back(s);
-                }
+                StackEntry entry;
+                entry.m_blob = match.captured(1).toUtf8().constData();
+                entry.m_blobLine = match.captured(2).toInt() - 1;
+                sl.push_back(AZStd::move(entry));
+            }
+            else if (!frame.empty() && isdigit(static_cast<unsigned char>(frame.front())))
+            {
+                StackEntry entry;
+                entry.m_blobLine = 0;
+                entry.m_blob = frame;
+                sl.push_back(AZStd::move(entry));
             }
         }
 

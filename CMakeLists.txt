@@ -96,7 +96,8 @@ set_source_files_properties("${PROJECT_BINARY_DIR}/AzQtComponents_autogen/mocs_c
     PROPERTIES COMPILE_OPTIONS "-include;AzQtComponents/Components/Widgets/ColorPicker/QtMetaTypes.h")
 
 set(ide "${PROJECT_SOURCE_DIR}/Code/Tools/LuaIDE")
-add_library(LuaIDEApp OBJECT)
+add_library(LuaIDEApp OBJECT standalone/RunController.cpp standalone/RunController.h)
+target_include_directories(LuaIDEApp PRIVATE standalone)
 include("${ide}/lua_ide_files.cmake")
 list(FILTER FILES EXCLUDE REGEX "AssetDatabaseLocationListener")
 list(TRANSFORM FILES PREPEND "${ide}/")
@@ -107,8 +108,8 @@ target_compile_definitions(LuaIDEApp PRIVATE STANDALONETOOLS_ENABLE_LUA_IDE)
 az_ui(LuaIDEApp "${ide}")
 target_link_libraries(LuaIDEApp PUBLIC AzToolsFramework)
 
-add_executable(LuaIDERunner standalone/Runner.cpp)
-target_link_libraries(LuaIDERunner PRIVATE AzCore)
+add_executable(LuaIDERunner standalone/Runner.cpp standalone/DebugSession.cpp)
+target_link_libraries(LuaIDERunner PRIVATE RemoteTools)
 
 add_executable(LuaIDE MACOSX_BUNDLE)
 target_link_libraries(LuaIDE PRIVATE LuaIDEApp)
@@ -130,6 +131,11 @@ if(BUILD_TESTING)
     target_link_libraries(LuaIDEGuiTests PRIVATE LuaIDEApp Qt6::Test)
     add_test(NAME editor COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
         "$<TARGET_FILE:LuaIDEGuiTests>")
+    add_test(NAME debugger COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
+        "$<TARGET_FILE:LuaIDEGuiTests>" debug)
+    add_test(NAME execution COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
+        "$<TARGET_FILE:LuaIDEGuiTests>" execution)
+    set_tests_properties(editor debugger execution PROPERTIES RESOURCE_LOCK luaide_port)
     add_test(NAME runner COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/runner.py"
         "$<TARGET_FILE:LuaIDERunner>")
 endif()

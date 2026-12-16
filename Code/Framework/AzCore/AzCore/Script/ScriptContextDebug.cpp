@@ -452,7 +452,7 @@ ScriptContextDebug::StackTrace(char* stackOutput, size_t stackOutputSize)
                     {
                         Debug::SymbolStorage::DecodeFrames(&cl.m_codeStackFrames[iFrame], 1, &stackLine);
                         int numberAdded = azsnprintf(stackOutput, stackOutputSize, "%s\n", stackLine);
-                        if (numberAdded < 0)
+                        if (numberAdded < 0 || static_cast<size_t>(numberAdded) >= stackOutputSize)
                         {
                             return;
                         }
@@ -463,7 +463,7 @@ ScriptContextDebug::StackTrace(char* stackOutput, size_t stackOutputSize)
                 else
                 {
                     int numberAdded = azsnprintf(stackOutput, stackOutputSize, "[C++] Code tracing not enabled!\n");
-                    if (numberAdded < 0)
+                    if (numberAdded < 0 || static_cast<size_t>(numberAdded) >= stackOutputSize)
                     {
                         return;
                     }
@@ -490,7 +490,7 @@ ScriptContextDebug::StackTrace(char* stackOutput, size_t stackOutputSize)
                     }
                 }
                 int numberAdded = azsnprintf(stackOutput, stackOutputSize, "[%s] %s (%d) : %s(%s)\n", cl.m_functionType, cl.m_sourceName, cl.m_lineCalled, functionName, cl.m_parameters.c_str());
-                if (numberAdded < 0)
+                if (numberAdded < 0 || static_cast<size_t>(numberAdded) >= stackOutputSize)
                 {
                     return;
                 }
