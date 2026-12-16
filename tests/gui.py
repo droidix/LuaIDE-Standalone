@@ -8,6 +8,21 @@ import subprocess
 import sys
 import tempfile
 
+
+def launch(fixture, env):
+    with subprocess.Popen([sys.argv[1], str(fixture), '--forcestart'], env=env, cwd=fixture.parent,
+                          start_new_session=True) as process:
+        try:
+            if process.wait(timeout=60):
+                sys.exit(f'GUI executable exited with {process.returncode}')
+        finally:
+            if process.returncode != 0:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+
 with tempfile.TemporaryDirectory(prefix='LuaIDE GUI ') as folder:
     fixture = Path(folder) / 'Mixed Case (1).lua'
     examples = Path(__file__).resolve().parents[1] / 'examples'
@@ -31,17 +46,9 @@ io.stderr:write('stderr from Lua')
         listener.bind(('127.0.0.1', 6777))
         listener.listen(1)
         listener.setblocking(False)
-    with subprocess.Popen([sys.argv[1], str(fixture), '--forcestart'], env=env, cwd=folder,
-                          start_new_session=True) as process:
-        try:
-            if process.wait(timeout=60):
-                sys.exit(f'GUI executable exited with {process.returncode}')
-        finally:
-            if process.returncode != 0:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+    launch(fixture, env)
+    if env['LUAIDE_TEST_MODE'] == 'persistence':
+        launch(fixture, dict(env, LUAIDE_TEST_MODE='restored'))
     if env['LUAIDE_TEST_MODE'] == 'busy':
         with listener:
             try:

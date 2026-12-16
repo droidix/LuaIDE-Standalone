@@ -20,6 +20,7 @@
 #include <QDockWidget>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileSystemModel>
 #include <QTest>
 #include <QTimer>
 
@@ -194,15 +195,41 @@ namespace
         {
             fail("unable to copy fixture");
         }
-        Context_DocumentManagement::Bus::Broadcast(
-            &Context_DocumentManagement::OnLoadDocument, AZStd::string(second.toUtf8().constData()), true);
-        QTest::qWait(300);
-        if (window->GetAllViews().size() != 2 || window->GetCurrentView() == view)
+        auto* tree = window->findChild<QTreeView*>("m_assetBrowserTreeView");
+        auto* model = tree ? qobject_cast<QFileSystemModel*>(tree->model()) : nullptr;
+        if (!model || !window->findChild<QAction*>("actionOpenFolder"))
+        {
+            fail("folder browser missing");
+        }
+        window->findChild<QDockWidget*>("luaFilesDockWidget")->show();
+        QModelIndex entry;
+        const auto expected = QFileInfo(second).canonicalFilePath();
+        if (!QTest::qWaitFor([&] {
+            for (int i = 0; i < model->rowCount(tree->rootIndex()); ++i)
+            {
+                auto child = model->index(i, 0, tree->rootIndex());
+                if (model->fileInfo(child).canonicalFilePath() == expected)
+                {
+                    entry = child;
+                    return true;
+                }
+            }
+            return false;
+        }, 4000))
+        {
+            fail("new Lua file missing from folder browser");
+        }
+        tree->doubleClicked(entry);
+        if (!QTest::qWaitFor([&] {
+            auto* current = window->GetCurrentView();
+            return window->GetAllViews().size() == 2 && current && current != view &&
+                QString::fromUtf8(current->m_Info.m_assetId.c_str()) == expected;
+        }, 2000))
         {
             fail("multiple documents or focus failed");
         }
         fprintf(stderr, "Verified original editor, docks, file IO, highlighting, completion, folding, "
-            "breakpoints, indentation, undo, redo, find, replace, settings and multiple documents\n");
+            "breakpoints, indentation, undo, redo, find, replace, settings, folder opening and multiple documents\n");
         window->close();
     }
 
@@ -355,6 +382,26 @@ namespace
                 &LUAEditor::Context_DocumentManagement::OnLoadDocument, AZStd::string(relative.toUtf8().constData()), true);
             focus(file);
         };
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "persistence")
+        {
+            toggle(8);
+            configure({}, R"("saved argument")", "working dir");
+            return;
+        }
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "restored")
+        {
+            wait([&] { return gutter->HasBreakpoint(8); }, "breakpoint missing after reopening the project");
+            trigger("action_continue");
+            pause(8);
+            trigger("action_continue");
+            finished();
+            if (!output->toPlainText().contains("Hello, saved argument!"))
+            {
+                fail("run settings were not restored");
+            }
+            fprintf(stderr, "Verified breakpoint and project setting persistence across application restarts\n");
+            return;
+        }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "inspection")
         {
             openFixture("inspection.lua");
