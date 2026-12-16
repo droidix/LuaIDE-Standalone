@@ -10,6 +10,17 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_build_paths(build, denied):
+    # Apple link maps contain raw string literals including Lua's non-UTF-8
+    # bytecode signature. Scan paths without decoding or skipping any bytes.
+    for file in ('CMakeCache.txt', 'build.ninja', 'compile_commands.json', 'LuaIDE.map', 'LuaIDERunner.map'):
+        data = (build / file).read_bytes()
+        for path in denied:
+            if bytes(path) + b'/' in data:
+                raise RuntimeError(f'Found {path} in {file}')
+    print('Verified CMake, Ninja, compiler and linker paths', flush=True)
+
+
 def verify(work, upstream):
     source, home = work / 'source', work / 'home'
     source.mkdir()
@@ -58,14 +69,10 @@ else:
     run('python3', '-m', 'pip', 'install', '--disable-pip-version-check', '-r', 'scripts/requirements.txt')
     run('cmake', '--preset', 'release', '-DLUAIDE_LINK_MAPS=ON')
     run('cmake', '--build', '--preset', 'release')
+    check_build_paths(source / 'build', denied)
     run('ctest', '--preset', 'release')
     run('python3', 'scripts/dependency_report.py', 'build')
     run('cmake', '--build', 'build', '--target', 'verify_package')
-    for file in ('CMakeCache.txt', 'build.ninja', 'compile_commands.json', 'LuaIDE.map', 'LuaIDERunner.map'):
-        text = (source / 'build' / file).read_text()
-        for path in denied:
-            if str(path) + '/' in text:
-                raise RuntimeError(f'Found {path} in {file}')
     print('Verified a standalone build, applications and package from', revision, flush=True)
 
 
