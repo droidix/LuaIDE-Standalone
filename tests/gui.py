@@ -10,7 +10,8 @@ import tempfile
 
 
 def launch(fixture, env):
-    with subprocess.Popen([sys.argv[1], str(fixture), '--forcestart'], env=env, cwd=fixture.parent,
+    folders = [fixture.parent / 'scripts'] if env['LUAIDE_TEST_MODE'] == 'editor' else []
+    with subprocess.Popen([sys.argv[1], *folders, str(fixture), '--forcestart'], env=env, cwd=fixture.parent,
                           start_new_session=True) as process:
         try:
             if process.wait(timeout=60):

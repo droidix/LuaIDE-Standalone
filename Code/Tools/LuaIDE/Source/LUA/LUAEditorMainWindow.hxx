@@ -206,7 +206,6 @@ namespace LUAEditor
         void OnDataLoadedAndSet(const DocumentInfo& info, LUAViewWidget* pLUAViewWidget) override;
 
         QFileSystemModel* m_fileModel = nullptr;
-        void OpenFolder(const QString& path);
         void OpenFile(const QString& path);
 
         QAction* m_actionClearRecentFiles;
@@ -219,6 +218,7 @@ namespace LUAEditor
     public:
 
         void SetupLuaFilesPanel();
+        void OpenFolder(const QString& path, bool reveal = true);
 
         void ResetSearchClicks();
         bool NeedsCheckout();

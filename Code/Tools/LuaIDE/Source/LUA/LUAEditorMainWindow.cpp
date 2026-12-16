@@ -434,17 +434,25 @@ namespace LUAEditor
             OpenFolder(QFileDialog::getExistingDirectory(this, tr("Open Folder"), m_fileModel->rootPath()));
         });
         const QString folder = QSettings().value("workspace/folder").toString();
-        OpenFolder(!folder.isEmpty() && QDir(folder).exists() ? folder : QDir::currentPath());
+        OpenFolder(QFileInfo(folder).isDir() ? folder : QDir::currentPath(), false);
     }
 
-    void LUAEditorMainWindow::OpenFolder(const QString& path)
+    void LUAEditorMainWindow::OpenFolder(const QString& path, bool reveal)
     {
-        if (!path.isEmpty())
+        const QFileInfo folder(path);
+        if (!folder.isDir())
         {
-            m_gui->m_assetBrowserTreeView->setRootIndex(m_fileModel->setRootPath(path));
-            m_lastOpenFilePath = path.toUtf8().constData();
-            QSettings().setValue("workspace/folder", path);
-            m_runner->SetFolder(path);
+            return;
+        }
+        const QString root = folder.canonicalFilePath();
+        m_gui->m_assetBrowserTreeView->setRootIndex(m_fileModel->setRootPath(root));
+        m_lastOpenFilePath = root.toUtf8().constData();
+        QSettings().setValue("workspace/folder", root);
+        m_runner->SetFolder(root);
+        if (reveal)
+        {
+            m_gui->luaFilesDockWidget->show();
+            m_gui->luaFilesDockWidget->raise();
         }
     }
 
@@ -2230,8 +2238,15 @@ namespace LUAEditor
             QString path = urls[idx].toLocalFile();
             AZ_TracePrintf("Debug", "URL: %s\n", path.toUtf8().data());
 
-            AZStd::string assetId(path.toUtf8().data());
-            Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnLoadDocument, assetId, true);
+            const QFileInfo item(path);
+            if (item.isDir())
+            {
+                OpenFolder(path);
+            }
+            else if (item.isFile())
+            {
+                OpenFile(path);
+            }
         }
     }
 

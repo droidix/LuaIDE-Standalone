@@ -14,8 +14,10 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDropEvent>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QPushButton>
 #include <QStatusBar>
 #include <QTableWidget>
@@ -206,7 +208,21 @@ namespace
         {
             fail("folder browser missing");
         }
-        window->findChild<QDockWidget*>("luaFilesDockWidget")->show();
+        auto* browser = window->findChild<QDockWidget*>("luaFilesDockWidget");
+        const auto folder = QFileInfo(path).canonicalPath();
+        if (model->rootPath() != folder + "/scripts" || window->GetAllViews().size() != 1)
+        {
+            fail("command-line project folder");
+        }
+        browser->hide();
+        QMimeData data;
+        data.setUrls({ QUrl::fromLocalFile(folder) });
+        QDropEvent drop(QPointF(), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        window->dropEvent(&drop);
+        if (!drop.isAccepted() || model->rootPath() != folder || !browser->isVisible() || window->GetAllViews().size() != 1)
+        {
+            fail("dropped folder did not reveal the Lua browser");
+        }
         QModelIndex entry;
         const auto expected = QFileInfo(second).canonicalFilePath();
         if (!QTest::qWaitFor([&] {
@@ -490,7 +506,10 @@ namespace
             const auto root = QFileInfo(script).absolutePath();
             openFixture("chunks.lua");
             configure("scripts/chunks.lua", {}, "working dir");
+            toggle(1);
             toggle(2);
+            trigger("action_continue");
+            pause(1);
             trigger("action_continue");
             pause(2);
             trigger("action_stepin");

@@ -1386,7 +1386,13 @@ namespace LUAEditor
             return;
         }
 
-        AssetOpenRequested(QFileInfo(physicalPath).absoluteFilePath().toUtf8().constData(), true);
+        const QFileInfo item(physicalPath);
+        if (item.isDir() && m_pLUAEditorMainWindow)
+        {
+            m_pLUAEditorMainWindow->OpenFolder(item.absoluteFilePath());
+            return;
+        }
+        AssetOpenRequested(item.absoluteFilePath().toUtf8().constData(), true);
     }
 
     void Context::AssetOpenRequested(const AZStd::string& path, bool errorOnNotFound)
