@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
+if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET AND "$ENV{MACOSX_DEPLOYMENT_TARGET}" STREQUAL "")
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "14.4" CACHE STRING "Match the minimum OS in the pinned Qt frameworks")
+endif()
 project(LuaIDE VERSION 1.0.0 LANGUAGES C CXX)
 if(NOT APPLE OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
     message(FATAL_ERROR "The Qt package pin currently targets macOS arm64.")
@@ -114,16 +117,23 @@ target_link_libraries(LuaIDEApp PUBLIC AzToolsFramework)
 add_executable(LuaIDERunner standalone/Runner.cpp standalone/DebugSession.cpp)
 target_link_libraries(LuaIDERunner PRIVATE RemoteTools)
 
+set(icon "${PROJECT_BINARY_DIR}/LuaIDE.icns")
+add_custom_command(OUTPUT "${icon}" COMMAND /usr/bin/sips -s format icns
+    "${ide}/Source/Editor/hex_lua.ico" --out "${icon}" DEPENDS "${ide}/Source/Editor/hex_lua.ico" VERBATIM)
 add_executable(LuaIDE MACOSX_BUNDLE)
 target_link_libraries(LuaIDE PRIVATE LuaIDEApp)
 set_target_properties(LuaIDE PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER org.o3de.luaide
-    MACOSX_BUNDLE_BUNDLE_NAME LuaIDE MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
-add_custom_target(bundle_runner
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROJECT_BINARY_DIR}/LuaIDE.app/Contents/MacOS"
+    MACOSX_BUNDLE_BUNDLE_NAME LuaIDE MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_ICON_FILE LuaIDE.icns MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_COPYRIGHT "Contributors to the Open 3D Engine Project")
+add_custom_target(bundle_assets
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:LuaIDE>/MacOS"
+        "$<TARGET_BUNDLE_CONTENT_DIR:LuaIDE>/Resources"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:LuaIDERunner>"
-        "${PROJECT_BINARY_DIR}/LuaIDE.app/Contents/MacOS"
-    DEPENDS LuaIDERunner VERBATIM)
-add_dependencies(LuaIDE bundle_runner)
+        "$<TARGET_BUNDLE_CONTENT_DIR:LuaIDE>/MacOS"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${icon}" "$<TARGET_BUNDLE_CONTENT_DIR:LuaIDE>/Resources"
+    DEPENDS LuaIDERunner "${icon}" VERBATIM)
+add_dependencies(LuaIDE bundle_assets)
 option(LUAIDE_LINK_MAPS "Generate Apple linker maps for the dependency audit" OFF)
 if(LUAIDE_LINK_MAPS)
     foreach(target LuaIDE LuaIDERunner)
@@ -147,4 +157,16 @@ if(BUILD_TESTING)
     set_tests_properties(editor debugger execution PROPERTIES RESOURCE_LOCK luaide_port)
     add_test(NAME runner COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/runner.py"
         "$<TARGET_FILE:LuaIDERunner>")
+endif()
+
+add_custom_target(package_macos
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/scripts/package_macos.py"
+        "$<TARGET_BUNDLE_DIR:LuaIDE>" "${qt_SOURCE_DIR}/qt" "${PROJECT_SOURCE_DIR}/dist"
+    DEPENDS LuaIDE VERBATIM USES_TERMINAL)
+if(BUILD_TESTING)
+    add_custom_target(verify_package
+        COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/package.py"
+            "${PROJECT_SOURCE_DIR}/dist/LuaIDE-${PROJECT_VERSION}-macOS-arm64.zip"
+            --test-binary "$<TARGET_FILE:LuaIDEGuiTests>"
+        DEPENDS package_macos LuaIDEGuiTests VERBATIM USES_TERMINAL)
 endif()
