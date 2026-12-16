@@ -14,7 +14,14 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_AUTOGEN_PARALLEL 3)
 set_property(GLOBAL PROPERTY JOB_POOLS compile=5)
 set(CMAKE_JOB_POOL_COMPILE compile)
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# Prefer the active command-line tools over Xcode's bundled Python.
+set(Python3_FIND_FRAMEWORK LAST)
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import jinja2"
+    RESULT_VARIABLE jinja_status ERROR_QUIET)
+if(NOT jinja_status EQUAL 0)
+    message(FATAL_ERROR "AzAutoGen needs Jinja2 in ${Python3_EXECUTABLE}. Activate the build environment and install scripts/requirements.txt.")
+endif()
 include(cmake/Dependencies.cmake)
 
 # Use the O3DE profile facilities even for optimized binaries. The game

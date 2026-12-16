@@ -2272,7 +2272,7 @@ Code/Tools/LuaIDE/Platform/Windows/lua_ide_windows_files.cmake	other platform	-	
 Code/Tools/LuaIDE/Source/Editor/Editor.rc	other platform	-	-
 Code/Tools/LuaIDE/Source/Editor/LuaEditor.cpp	compiled	LuaIDEApp	LuaIDE
 Code/Tools/LuaIDE/Source/Editor/LuaEditor.rc	other platform	-	-
-Code/Tools/LuaIDE/Source/Editor/hex_lua.ico	other platform	-	-
+Code/Tools/LuaIDE/Source/Editor/hex_lua.ico	resource	LuaIDE.icns	-
 Code/Tools/LuaIDE/Source/LUA/BreakpointPanel.cpp	compiled	LuaIDEApp	LuaIDE
 Code/Tools/LuaIDE/Source/LUA/BreakpointPanel.hxx	included	LuaIDEApp	-
 Code/Tools/LuaIDE/Source/LUA/ClassReferenceFilter.cpp	compiled	LuaIDEApp	LuaIDE

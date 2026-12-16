@@ -73,6 +73,8 @@ def collect(build, report):
                     inputs[unit].add(name)
     if ninja.returncode or not users:
         raise SystemExit('Expected a populated Ninja dependency log')
+    if missing := set(compiled) - set(inputs):
+        raise SystemExit('Missing compiler dependency records\n' + '\n'.join(sorted(missing)))
     if unexpected:
         raise SystemExit('Unexpected compiler input(s)\n' + '\n'.join(sorted(unexpected)))
     print(len(commands), 'compilations,', len(users), 'distinct project, generated and external inputs')
@@ -83,6 +85,7 @@ def collect(build, report):
     with (ROOT / 'docs/upstream-files.tsv').open() as source:
         names = [row['path'] for row in csv.DictReader(source, delimiter='\t')]
     resources = defaultdict(set)
+    resources['Code/Tools/LuaIDE/Source/Editor/hex_lua.ico'].add('LuaIDE.icns')
     for name in names:
         path = ROOT / name
         if path.suffix == '.qrc':
