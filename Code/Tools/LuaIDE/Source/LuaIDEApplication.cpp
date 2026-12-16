@@ -8,7 +8,6 @@
 
 #include "LuaIDEApplication.h"
 
-#include <AzCore/Asset/AssetManagerComponent.h>
 #include <AzFramework/Script/ScriptRemoteDebugging.h>
 #include <AzToolsFramework/SourceControl/LocalFileSCComponent.h>
 #include <AzToolsFramework/UI/PropertyEditor/PropertyManagerComponent.h>
@@ -54,7 +53,6 @@ namespace LUAEditor
         EnsureComponentCreated(LUADebugger::Component::RTTI_Type());
         EnsureComponentCreated(AzToolsFramework::LocalFileSCComponent::RTTI_Type());
         EnsureComponentCreated(AzToolsFramework::Components::PropertyManagerComponent::RTTI_Type());
-        EnsureComponentCreated(AZ::AssetManagerComponent::RTTI_Type());
     }
 
     void Application::ConnectivityStateChanged(const AzToolsFramework::SourceControlState state)

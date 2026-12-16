@@ -121,6 +121,12 @@ add_custom_target(bundle_runner
         "${PROJECT_BINARY_DIR}/LuaIDE.app/Contents/MacOS"
     DEPENDS LuaIDERunner VERBATIM)
 add_dependencies(LuaIDE bundle_runner)
+option(LUAIDE_LINK_MAPS "Generate Apple linker maps for the dependency audit" OFF)
+if(LUAIDE_LINK_MAPS)
+    foreach(target LuaIDE LuaIDERunner)
+        target_link_options(${target} PRIVATE "LINKER:-map,${PROJECT_BINARY_DIR}/${target}.map")
+    endforeach()
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
@@ -138,15 +144,4 @@ if(BUILD_TESTING)
     set_tests_properties(editor debugger execution PROPERTIES RESOURCE_LOCK luaide_port)
     add_test(NAME runner COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/runner.py"
         "$<TARGET_FILE:LuaIDERunner>")
-endif()
-
-function(copy_streamer_settings target)
-    add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target}>/Registry"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${PROJECT_SOURCE_DIR}/Registry/streamer.setreg" "$<TARGET_FILE_DIR:${target}>/Registry")
-endfunction()
-copy_streamer_settings(LuaIDE)
-if(BUILD_TESTING)
-    copy_streamer_settings(LuaIDEGuiTests)
 endif()
