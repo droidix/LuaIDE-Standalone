@@ -22,10 +22,6 @@ archive(rapidjson "https://github.com/Tencent/rapidjson/archive/24b5e7a8b27f42fa
     2d2601a82d2d3b7e143a3c8d43ef616671391034bc46891a9816b79cf2d3e7a8)
 archive(mimalloc "https://github.com/microsoft/mimalloc/archive/refs/tags/v3.7.2.tar.gz"
     17dc88504eeb6afd06608fb3ee9ded73e1b482a8a606fbccf195a0fd3200b7eb)
-archive(zlib "https://github.com/madler/zlib/archive/refs/tags/v1.4.tar.gz"
-    4331355048e286908260fdbeaa0b8cf75ceaf2907c75855a093a6487c7032aaa)
-archive(zstd "https://github.com/meta/zstd/archive/refs/tags/v1.6.0.tar.gz"
-    289bb207935e5b4f241239f9832e665fa6b9636c3f87f479e125371e13842b8e)
 archive(qt "https://prod.packages.o3debinaries.org/qt-6.12.0-rev3-mac-arm64.tar.xz"
     854e6e06d8badf260f55472fb5118ee9f9ac2843f832eb2fab893755996df54d)
 
@@ -33,15 +29,10 @@ list(PREPEND CMAKE_PREFIX_PATH "${qt_SOURCE_DIR}/qt")
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Svg SvgWidgets Xml)
 
 set(thirdparty "${PROJECT_SOURCE_DIR}/Code/3rdParty")
-foreach(dep IN ITEMS zlib zstd mimalloc lua)
+foreach(dep IN ITEMS mimalloc lua)
     include("${thirdparty}/${dep}/files.cmake")
     add_library(${dep} STATIC ${FILES})
 endforeach()
-target_include_directories(zlib SYSTEM PUBLIC "${zlib_SOURCE_DIR}")
-target_compile_definitions(zlib PRIVATE HAVE_UNISTD_H)
-target_include_directories(zstd SYSTEM PUBLIC "${zstd_SOURCE_DIR}/lib")
-target_sources(zstd PRIVATE "${zstd_SOURCE_DIR}/lib/common/xxhash.c")
-target_compile_definitions(zstd PRIVATE ZSTD_DISABLE_ASM ZSTD_MULTITHREAD ZSTD_LEGACY_SUPPORT=4)
 target_include_directories(mimalloc SYSTEM PUBLIC "${mimalloc_SOURCE_DIR}/include")
 target_compile_definitions(mimalloc PRIVATE MI_OPT_SIMD=1 MI_SKIP_COLLECT_ON_EXIT=1 MI_PROFILE=0)
 target_compile_definitions(lua PRIVATE MAKE_LIB LUA_USE_MACOSX)

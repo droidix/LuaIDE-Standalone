@@ -27,6 +27,9 @@ function(upstream_files target)
     foreach(list IN LISTS ARGN)
         get_filename_component(dir "${list}" DIRECTORY)
         include("${list}")
+        if(target STREQUAL "AzCore")
+            list(FILTER FILES EXCLUDE REGEX "^(Compression/|IO/Compressor)")
+        endif()
         list(TRANSFORM FILES PREPEND "${dir}/")
         target_sources(${target} PRIVATE ${FILES})
     endforeach()
@@ -44,7 +47,7 @@ upstream_files(AzCore "${framework}/AzCore/AzCore/azcore_files.cmake"
 foreach(allocator OSAllocator PoolAllocator SystemAllocator)
     set_source_files_properties("${framework}/AzCore/AzCore/Memory/${allocator}.cpp" PROPERTIES COMPILE_DEFINITIONS O3DE_STACK_CAPTURE_DEPTH=3)
 endforeach()
-target_link_libraries(AzCore PUBLIC lua cityhash rapid zlib zstd "-framework AppKit" "-framework Foundation" PRIVATE mimalloc)
+target_link_libraries(AzCore PUBLIC lua cityhash rapid "-framework AppKit" "-framework Foundation" PRIVATE mimalloc)
 target_precompile_headers(AzCore PRIVATE
     "$<$<COMPILE_LANGUAGE:CXX>:<AzCore/Component/Component.h$<ANGLE-R>>"
     "$<$<COMPILE_LANGUAGE:CXX>:<AzCore/Serialization/SerializeContext.h$<ANGLE-R>>")

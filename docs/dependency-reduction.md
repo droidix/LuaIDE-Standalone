@@ -21,3 +21,13 @@ AzNetworking's default TCP mode is plain TCP and both standalone endpoints are l
 
 After reconfiguring and rebuilding, the unstripped IDE shrank from 40,074,248 to 33,477,288 bytes and the runner from 30,939,456 to 24,347,744 bytes. Both maps dropped libssl, libcrypto, libzlib and libzstd.
 Cocoa editor, debugger, execution and CLI runner tests all passed after this change.
+
+## Compressed file streams
+
+The build still compiled AzCore's optional compressed stream implementation after the networking reduction. The per-unit header index showed only six AzCore translation units used its headers. No archive members for that group appeared in either link map. Filtering those units and their headers out of the upstream list eliminated the standalone zlib and zstd builds and downloads, including zstd's bundled xxHash. Streamer event data and FullFileDecompressor are separate AzCore facilities and remain. This also leaves any private copies in Qt unaffected.
+
+The reduction removed 18 more imports (111,336 bytes). The Ninja compilation database changed from 615 to 560 records. The two executable sizes and linked archive member counts were unchanged. Reconfiguration, the Release build and all four Cocoa/CLI tests passed. See [the file-level evidence](dependency-files.tsv) and `scripts/dependency_report.py` for reproduction.
+
+## Retained boundaries
+
+The same audit shows several AzCore and AzQtComponents archive members are built but absent from both maps. Keeping their original platform manifests and related headers together makes upstream synchronization less error prone. Qt moc objects, resource aliases and the AZ module descriptor table can keep less obvious dependencies alive. A missing header observation on arm64 also says little about Windows, x86 vector implementations or Linux. The existing platform source and supporting manifests remain wherever practical. Nothing in the desktop target builds test applications from the engine, its editor or additional Gems.
