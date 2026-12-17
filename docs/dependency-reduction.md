@@ -28,6 +28,8 @@ The build still compiled AzCore's optional compressed stream implementation afte
 
 The reduction removed 18 more imports (111,336 bytes). The Ninja compilation database changed from 615 to 560 records. The two executable sizes and linked archive member counts were unchanged. Reconfiguration, the Release build and all four Cocoa/CLI tests passed. See [the file-level evidence](dependency-files.tsv) and `scripts/dependency_report.py` for reproduction.
 
+Subsequent tests added a native Lua module, bringing the test-enabled build to 561 compilation records. The module is built only for testing. The three reduction commits are `d5adb09` (unused files and services), `9303dbc` (transport) and `a13d3b6` (compression).
+
 ## Retained boundaries
 
 The same audit shows several AzCore and AzQtComponents archive members are built but absent from both maps. Keeping their original platform manifests and related headers together makes upstream synchronization less error prone. Qt moc objects, resource aliases and the AZ module descriptor table can keep less obvious dependencies alive. A missing header observation on arm64 also says little about Windows, x86 vector implementations or Linux. The existing platform source and supporting manifests remain wherever practical. Nothing in the desktop target builds test applications from the engine, its editor or additional Gems.
