@@ -1,4 +1,6 @@
 // Runs as a second executable linked with the unmodified LuaIDE entry point.
+#include <AzCore/Debug/TraceMessageBus.h>
+#include <AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkAPI.h>
 #include <Source/LUA/LUAEditorContextMessages.h>
 #include <Source/LUA/LUAEditorBreakpointWidget.hxx>
 #include <Source/LUA/LUAEditorFindResults.hxx>
@@ -18,6 +20,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QProcess>
 #include <QPushButton>
 #include <QStatusBar>
 #include <QTableWidget>
@@ -41,6 +44,30 @@ namespace
     }
 
     void verifyDebug(LUAEditor::LUAEditorMainWindow* window);
+
+    // The IPC listener polls every 10 ms. Leave a main-thread application
+    // request open across several polls to catch off-thread use of this bus.
+    void verifyApplicationBus()
+    {
+        struct AssertHandler : AZ::Debug::TraceMessageBus::Handler
+        {
+            bool OnPreAssert(const char*, int, const char*, const char* message) override
+            {
+                fail(message);
+            }
+        } handler;
+        handler.BusConnect();
+        LegacyFramework::FrameworkApplicationMessages::Bus::Broadcast(
+            [](LegacyFramework::FrameworkApplicationMessages* app)
+            {
+                if (!app->IsPrimary())
+                {
+                    fail("expected an isolated primary LuaIDE instance");
+                }
+                QTest::qSleep(60);
+            });
+        handler.BusDisconnect();
+    }
 
     void verify()
     {
@@ -95,6 +122,7 @@ namespace
             window->close();
             return;
         }
+        verifyApplicationBus();
         auto* doc = editor->document();
         if (doc->findBlockByNumber(1).layout()->formats().size() < 2)
         {
@@ -297,7 +325,22 @@ namespace
         {
             fail("find result did not reopen the target at the match");
         }
-        fprintf(stderr, "Verified original editor, docks, file IO, highlighting, completion, folding, "
+        // Forward a relative file from a second real instance using the
+        // original shared-memory IPC while the main event loop is active.
+        QProcess sender;
+        sender.setWorkingDirectory(folder + "/scripts");
+        sender.start(QCoreApplication::applicationFilePath(), { "program.lua" });
+        if (!QTest::qWaitFor([&] { return sender.state() == QProcess::NotRunning; }, 5000)
+            || sender.exitStatus() != QProcess::NormalExit || sender.exitCode() != 0
+            || !QTest::qWaitFor([&] {
+                auto* current = window->GetCurrentView();
+                return current && QString::fromUtf8(current->m_Info.m_assetId.c_str()) == folder + "/scripts/program.lua";
+            }, 3000))
+        {
+            fprintf(stderr, "%s\n%s\n", sender.readAllStandardOutput().constData(), sender.readAllStandardError().constData());
+            fail("opening a file from a second instance");
+        }
+        fprintf(stderr, "Verified IPC, original editor, docks, file IO, highlighting, completion, folding, "
             "breakpoints, indentation, undo, redo, find, replace, settings, folder opening and multiple documents\n");
         window->close();
     }

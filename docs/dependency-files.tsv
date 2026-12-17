@@ -134,7 +134,7 @@ Code/Framework/AzCore/AzCore/Debug/Timer.h	unobserved	-	-
 Code/Framework/AzCore/AzCore/Debug/Trace.cpp	compiled	AzCore	LuaIDE,LuaIDERunner
 Code/Framework/AzCore/AzCore/Debug/Trace.h	included	AzCore,AzFramework,AzNetworking,AzQtComponents,AzToolsFramework,LuaIDEApp,LuaIDEGuiTests,LuaIDERunner,RemoteTools	-
 Code/Framework/AzCore/AzCore/Debug/TraceMessageBus.cpp	compiled	AzCore	LuaIDE,LuaIDERunner
-Code/Framework/AzCore/AzCore/Debug/TraceMessageBus.h	included	AzCore,AzToolsFramework,LuaIDEApp	-
+Code/Framework/AzCore/AzCore/Debug/TraceMessageBus.h	included	AzCore,AzToolsFramework,LuaIDEApp,LuaIDEGuiTests	-
 Code/Framework/AzCore/AzCore/Debug/TraceReflection.cpp	compiled	AzCore	LuaIDE,LuaIDERunner
 Code/Framework/AzCore/AzCore/Debug/TraceReflection.h	included	AzCore	-
 Code/Framework/AzCore/AzCore/Dependency/Dependency.h	included	AzCore	-
@@ -669,9 +669,9 @@ Code/Framework/AzCore/AzCore/Serialization/SerializeContext_fwd.h	included	AzCor
 Code/Framework/AzCore/AzCore/Serialization/Utils.h	included	AzCore,AzToolsFramework	-
 Code/Framework/AzCore/AzCore/Serialization/std/VariantReflection.inl	included	AzCore,AzFramework,AzNetworking,AzToolsFramework,LuaIDEApp,LuaIDEGuiTests,LuaIDERunner,RemoteTools	-
 Code/Framework/AzCore/AzCore/Settings/CommandLine.cpp	compiled	AzCore	LuaIDE,LuaIDERunner
-Code/Framework/AzCore/AzCore/Settings/CommandLine.h	included	AzCore,AzQtComponents,AzToolsFramework,LuaIDEApp,LuaIDERunner	-
+Code/Framework/AzCore/AzCore/Settings/CommandLine.h	included	AzCore,AzQtComponents,AzToolsFramework,LuaIDEApp,LuaIDEGuiTests,LuaIDERunner	-
 Code/Framework/AzCore/AzCore/Settings/CommandLineParser.cpp	compiled	AzCore	LuaIDE,LuaIDERunner
-Code/Framework/AzCore/AzCore/Settings/CommandLineParser.h	included	AzCore,AzQtComponents,AzToolsFramework,LuaIDEApp,LuaIDERunner	-
+Code/Framework/AzCore/AzCore/Settings/CommandLineParser.h	included	AzCore,AzQtComponents,AzToolsFramework,LuaIDEApp,LuaIDEGuiTests,LuaIDERunner	-
 Code/Framework/AzCore/AzCore/Settings/ConfigParser.cpp	compiled	AzCore	LuaIDE,LuaIDERunner
 Code/Framework/AzCore/AzCore/Settings/ConfigParser.h	included	AzCore	-
 Code/Framework/AzCore/AzCore/Settings/ConfigurableStack.cpp	compiled	AzCore	LuaIDE,LuaIDERunner
@@ -1243,7 +1243,7 @@ Code/Framework/AzCore/Platform/Windows/AzCore/std/time_Windows.cpp	other platfor
 Code/Framework/AzCore/Platform/Windows/platform_windows_files.cmake	other platform	-	-
 Code/Framework/AzFramework/AzFramework/API/ApplicationAPI.h	included	LuaIDEApp	-
 Code/Framework/AzFramework/AzFramework/AzFrameworkAPI.h	included	AzFramework,AzToolsFramework,LuaIDEApp,LuaIDEGuiTests,LuaIDERunner	-
-Code/Framework/AzFramework/AzFramework/CommandLine/CommandLine.h	included	AzToolsFramework,LuaIDEApp	-
+Code/Framework/AzFramework/AzFramework/CommandLine/CommandLine.h	included	AzToolsFramework,LuaIDEApp,LuaIDEGuiTests	-
 Code/Framework/AzFramework/AzFramework/DocumentPropertyEditor/AdapterBuilder.h	included	AzToolsFramework,LuaIDEApp	-
 Code/Framework/AzFramework/AzFramework/DocumentPropertyEditor/DocumentAdapter.h	included	AzToolsFramework,LuaIDEApp	-
 Code/Framework/AzFramework/AzFramework/DocumentPropertyEditor/DocumentSchema.h	included	AzToolsFramework,LuaIDEApp	-
@@ -2111,7 +2111,7 @@ Code/Framework/AzToolsFramework/AzToolsFramework/UI/DocumentPropertyEditor/Prope
 Code/Framework/AzToolsFramework/AzToolsFramework/UI/DocumentPropertyEditor/PropertyHandlerWidget.h	included	AzToolsFramework,LuaIDEApp	-
 Code/Framework/AzToolsFramework/AzToolsFramework/UI/LegacyFramework/Core/EditorContextBus.h	included	LuaIDEApp,LuaIDEGuiTests	-
 Code/Framework/AzToolsFramework/AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkAPI.cpp	compiled	AzToolsFramework	LuaIDE
-Code/Framework/AzToolsFramework/AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkAPI.h	included	AzToolsFramework,LuaIDEApp	-
+Code/Framework/AzToolsFramework/AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkAPI.h	included	AzToolsFramework,LuaIDEApp,LuaIDEGuiTests	-
 Code/Framework/AzToolsFramework/AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkApplication.cpp	compiled	AzToolsFramework	LuaIDE
 Code/Framework/AzToolsFramework/AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkApplication.h	included	AzToolsFramework,LuaIDEApp	-
 Code/Framework/AzToolsFramework/AzToolsFramework/UI/LegacyFramework/Core/IPCComponent.cpp	compiled	AzToolsFramework	LuaIDE

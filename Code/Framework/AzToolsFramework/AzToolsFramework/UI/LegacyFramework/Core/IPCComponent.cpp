@@ -42,7 +42,10 @@ namespace LegacyFramework
     void IPCComponent::Activate()
     {
         m_isPrimary = LegacyFramework::isPrimary();
-        AZStd::string ipcName = AZStd::string::format("%s-IPC", LegacyFramework::appName());
+        // FrameworkApplicationMessages is a single-threaded bus. Resolve
+        // the shared-memory header before starting the IPC polling thread.
+        m_applicationName = LegacyFramework::appName();
+        AZStd::string ipcName = AZStd::string::format("%s-IPC", m_applicationName.c_str());
 
         m_success = true;
         // create  / flush buffer if primary:
@@ -62,6 +65,7 @@ namespace LegacyFramework
         if ((m_isPrimary) && (m_success))
         {
             // start the listen thread:
+            m_ShutdownThread = false;
             m_ProcessThread = AZStd::thread(AZStd::bind(&IPCComponent::ProcessThread, this));
         }
     }
@@ -117,7 +121,7 @@ namespace LegacyFramework
 
         {
             AZ::SharedMemory::MemoryGuard g(m_IPCBuffer);
-            if (!m_IPCBuffer.Write(LegacyFramework::appName(), (unsigned int)strlen(LegacyFramework::appName())))
+            if (!m_IPCBuffer.Write(m_applicationName.data(), static_cast<unsigned int>(m_applicationName.size())))
             {
                 return;
             }
@@ -142,7 +146,7 @@ namespace LegacyFramework
 
     void IPCComponent::ProcessThread()
     {
-        m_ShutdownThread = false;
+        const auto nameLength = static_cast<unsigned int>(m_applicationName.size());
         bool flush = true;
         char databuffer[4096] = {0};
 
@@ -168,7 +172,7 @@ namespace LegacyFramework
                 }
                 else
                 {
-                    dataSize = m_IPCBuffer.Read(databuffer, (sizeof(unsigned int) * 2) + (unsigned int)strlen(LegacyFramework::appName()));
+                    dataSize = m_IPCBuffer.Read(databuffer, (sizeof(unsigned int) * 2) + nameLength);
                 }
             }
 
@@ -178,27 +182,26 @@ namespace LegacyFramework
                 continue; // no data
             }
 
-            if (dataSize < (sizeof(unsigned int) * 2) + strlen(LegacyFramework::appName()))
+            if (dataSize < (sizeof(unsigned int) * 2) + nameLength)
             {
                 AZ_Warning("Application", false, "Invalid size of IPC receieved on the IPC SHM socket - flushing.");
                 flush = true;
                 continue;
             }
 
-            if (strncmp(databuffer,  LegacyFramework::appName(), strlen(LegacyFramework::appName())) != 0)
+            if (strncmp(databuffer, m_applicationName.c_str(), nameLength) != 0)
             {
                 AZ_Warning("Application", false, "Invalid header of IPC receieved on the IPC SHM socket.");
                 flush = true;
                 continue;
             }
 
-            unsigned int* currentReadPos = reinterpret_cast<unsigned int*>(databuffer + strlen(LegacyFramework::appName()));
-            unsigned int commandSize = *currentReadPos;
-            ++currentReadPos;
-            unsigned int contentsSize = *currentReadPos;
-            ++currentReadPos;
+            // The name prefix need not end on an integer boundary.
+            unsigned int commandSize, contentsSize;
+            memcpy(&commandSize, databuffer + nameLength, sizeof(commandSize));
+            memcpy(&contentsSize, databuffer + nameLength + sizeof(commandSize), sizeof(contentsSize));
 
-            if (commandSize + contentsSize > 4096)
+            if (commandSize > sizeof(databuffer) || contentsSize > sizeof(databuffer) - commandSize)
             {
                 AZ_Warning("Application", false, "Invalid size of read-in IPC receieved on the IPC SHM.");
                 flush = true;
@@ -206,7 +209,10 @@ namespace LegacyFramework
             }
 
             // now read that data:
-            dataSize = m_IPCBuffer.Read(databuffer, commandSize + contentsSize);
+            {
+                AZ::SharedMemory::MemoryGuard g(m_IPCBuffer);
+                dataSize = m_IPCBuffer.Read(databuffer, commandSize + contentsSize);
+            }
             if (dataSize < commandSize + contentsSize)
             {
                 AZ_Warning("Application", false, "Truncated read in IPC SHM.");
@@ -227,7 +233,10 @@ namespace LegacyFramework
                 m_CommandsWaitingToExecute.push_back(WaitingIPCCommand(command.c_str(), contents.c_str()));
             }
 
-            AZ::SystemTickBus::QueueFunction(&IPCComponent::ExecuteIPCHandlers, this);
+            // The application entity can be gone by the last system tick.
+            AZ::SystemTickBus::QueueFunction([] {
+                IPCCommandBus::Broadcast(&IPCCommandBus::Events::ExecuteIPCHandlers);
+            });
         }
     }
 

@@ -90,6 +90,7 @@ namespace LegacyFramework
 
         AZStd::thread m_ProcessThread;
         AZStd::atomic_bool m_ShutdownThread;
+        AZStd::string m_applicationName;
 
         IPCHandleType m_LastAssignedHandle;
         AZ::SharedMemoryRingBuffer m_IPCBuffer;
