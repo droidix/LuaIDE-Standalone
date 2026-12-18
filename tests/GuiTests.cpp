@@ -23,6 +23,7 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QPushButton>
+#include <QSignalSpy>
 #include <QStatusBar>
 #include <QTableWidget>
 #include <QTreeView>
@@ -34,7 +35,10 @@
 #include <QFileSystemModel>
 #include <QTest>
 #include <QTimer>
+#include <QWidgetAction>
 #include <algorithm>
+
+void openNativeMenu(QMenu* menu);
 
 namespace
 {
@@ -88,6 +92,47 @@ namespace
                 QTest::qSleep(60);
             });
         handler.BusDisconnect();
+    }
+
+    void verifyDebugMenu(QMenu* menu, bool connected)
+    {
+        if (!menu)
+        {
+            fail("Debug menu missing");
+        }
+        QSignalSpy shown(menu, &QMenu::aboutToShow);
+        QSignalSpy hidden(menu, &QMenu::aboutToHide);
+        for (int i = 0; i < 2; ++i)
+        {
+            if (QApplication::platformName() == "cocoa")
+            {
+                openNativeMenu(menu);
+            }
+            else
+            {
+                // The offscreen plugin cannot grab the keyboard for a popup.
+                menu->setAttribute(Qt::WA_DontShowOnScreen);
+                menu->popup(QPoint(100, 100));
+                menu->close();
+                menu->setAttribute(Qt::WA_DontShowOnScreen, false);
+            }
+        }
+        if (shown.count() != 2 || hidden.count() != 2)
+        {
+            fail("Debug menu did not open and close twice");
+        }
+        auto checkCommand = [menu](const char* name, bool enabled)
+        {
+            auto* item = menu->findChild<QAction*>(name);
+            if (!item || !menu->actions().contains(item) || qobject_cast<QWidgetAction*>(item) ||
+                item->text().isEmpty() || item->isEnabled() != enabled)
+            {
+                fail(name);
+            }
+        };
+        checkCommand("actionDebugTarget", true);
+        checkCommand("actionDebugContext", connected);
+        checkCommand("actionDebugAttachment", connected);
     }
 
     void verifyOpenDialog(LUAEditor::LUAEditorMainWindow* window)
@@ -215,6 +260,18 @@ namespace
             return;
         }
         verifyApplicationBus();
+        // The test process can launch in the background. Set Qt's active
+        // window before opening the menu so the test starts with editor focus.
+        if (!window->isActiveWindow())
+        {
+            QApplication::setActiveWindow(window->window());
+        }
+        editor->setFocus();
+        verifyDebugMenu(window->findChild<QMenu*>("menuDebug"), false);
+        if (!editor->hasFocus())
+        {
+            fail("Debug menu took keyboard focus from the editor");
+        }
         auto* doc = editor->document();
         if (doc->findBlockByNumber(1).layout()->formats().size() < 2)
         {
@@ -930,7 +987,12 @@ namespace
         {
             fail("target attachment");
         }
-        attach->click();
+        verifyDebugMenu(window->findChild<QMenu*>("menuDebug"), true);
+        if (action("actionDebugAttachment")->text() != attach->text())
+        {
+            fail("Debug menu did not show the current attachment state");
+        }
+        trigger("actionDebugAttachment");
         finished();
         if (!output->toPlainText().contains("Hello, LuaIDE!") || !attach->text().contains("OFF"))
         {

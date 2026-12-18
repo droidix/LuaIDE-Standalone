@@ -41,6 +41,7 @@ standalone/RunController.h
 standalone/Runner.cpp
 tests/GuiTests.cpp
 tests/Module.c
+tests/NativeMenu.mm
 tests/gui.py
 tests/inspection.lua
 tests/package.py

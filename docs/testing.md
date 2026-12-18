@@ -14,6 +14,8 @@ QT_QPA_PLATFORM=cocoa ctest --preset release
 
 The default is Qt offscreen for the GUI tests. The second command using CTest opens native Cocoa windows. [gui.py](../tests/gui.py) gives each mode an isolated home, a working directory and temporary copies of the examples, including a mixed-case file with spaces and parentheses. The folders and persistence cases reuse their temporary homes across launches. [GuiTests.cpp](../tests/GuiTests.cpp) runs in a test-only executable that uses the actual LuaIDE entry point and application objects. It drives the windows, Qt controls and editor actions. Debugger responses come from a separate LuaIDERunner process through RemoteTools and AzNetworking. The tests check state in the source view, original dock models and child output.
 
+The editor and debugger tests open and dismiss **Debug** twice, first in an idle editor and later at a breakpoint. On Cocoa, [NativeMenu.mm](../tests/NativeMenu.mm) opens the actual AppKit menu to exercise the native menu delegate. The tests check editor focus, command availability and detaching from the paused script through the menu.
+
 ### Executed on Apple Silicon
 
 | CTest | Checked behavior |

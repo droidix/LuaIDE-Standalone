@@ -45,6 +45,7 @@
 #include <AzQtComponents/Components/StyleManager.h>
 #include <Source/LUA/ui_LUAEditorMainWindow.h>
 
+#include <QAbstractButton>
 #include <QBoxLayout>
 #include <QDesktopServices>
 #include <QDir>
@@ -167,18 +168,37 @@ namespace LUAEditor
 
         this->setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
 
+        // Cocoa detaches QWidgetAction buttons to embed them in the native menu.
+        // The window decorator then treats them as windows and resizes recursively.
+        // Keep the widgets on the toolbar and forward ordinary menu commands to them.
+        auto addDebugControl = [this](QWidgetAction* control, const char* name)
+        {
+            m_gui->debugToolbar->addAction(control);
+            auto* button = qobject_cast<QAbstractButton*>(m_gui->debugToolbar->widgetForAction(control));
+            if (!button)
+            {
+                return;
+            }
+            auto* command = m_gui->menuDebug->addAction(button->icon(), button->text(), button, &QAbstractButton::click);
+            command->setObjectName(name);
+            command->setEnabled(control->isEnabled());
+            connect(control, &QAction::enabledChanged, command, &QAction::setEnabled);
+            connect(m_gui->menuDebug, &QMenu::aboutToShow, button, [button, command]
+            {
+                command->setText(button->text());
+                command->setIcon(button->icon());
+            });
+        };
+
         m_pTargetButton = aznew AzToolsFramework::TargetSelectorButtonAction(AzFramework::LuaToolsKey, this);
-        m_gui->debugToolbar->addAction(m_pTargetButton);
-        m_gui->menuDebug->addAction(m_pTargetButton);
+        addDebugControl(m_pTargetButton, "actionDebugTarget");
 
         m_pContextButton = aznew LUA::TargetContextButtonAction(this);
-        m_gui->debugToolbar->addAction(m_pContextButton);
-        m_gui->menuDebug->addAction(m_pContextButton);
+        addDebugControl(m_pContextButton, "actionDebugContext");
         m_pContextButton->setEnabled(false);
 
         m_pDebugAttachmentButton = aznew LUAEditor::DebugAttachmentButtonAction(this);
-        m_gui->debugToolbar->addAction(m_pDebugAttachmentButton);
-        m_gui->menuDebug->addAction(m_pDebugAttachmentButton);
+        addDebugControl(m_pDebugAttachmentButton, "actionDebugAttachment");
         m_pDebugAttachmentButton->setEnabled(false);
 
         //turn these off by default
