@@ -188,13 +188,13 @@ namespace LUAEditor
     private:
         AZStd::string m_currentTabContextMenuUUID;
 
-        AZStd::string m_lastOpenFilePath;
+        QString m_scriptDirectory;
 
         AZStd::vector<FindResultsBlockInfo> m_dProcessFindListClicked;
         void OnDataLoadedAndSet(const DocumentInfo& info, LUAViewWidget* pLUAViewWidget) override;
 
         QFileSystemModel* m_fileModel = nullptr;
-        void OpenFile(const QString& path);
+        void SetWorkspaceFolder(const QString& root);
 
         QAction* m_actionClearRecentFiles;
 
@@ -206,7 +206,8 @@ namespace LUAEditor
     public:
 
         void SetupLuaFilesPanel();
-        void OpenFolder(const QString& path, bool reveal = true);
+        void OpenFolder(const QString& path);
+        void OpenFile(const QString& path);
 
         void ResetSearchClicks();
         bool NeedsCheckout();

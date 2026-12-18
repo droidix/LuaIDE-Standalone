@@ -29,6 +29,7 @@
 #include <QTextBlock>
 #include <QDockWidget>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QTest>
@@ -89,6 +90,60 @@ namespace
         handler.BusDisconnect();
     }
 
+    void verifyOpenDialog(LUAEditor::LUAEditorMainWindow* window)
+    {
+        const auto recent = qEnvironmentVariable("LUAIDE_TEST_RECENT");
+        if (!recent.isEmpty())
+        {
+            const auto actions = window->findChild<QMenu*>("menuOpenRecent")->actions();
+            auto entry = std::ranges::find(actions, QFileInfo(recent).canonicalFilePath(), &QAction::text);
+            if (entry == actions.end())
+            {
+                fail("script missing from Open Recent");
+            }
+            (*entry)->trigger();
+        }
+
+        // Use the Qt dialog so the same test can drive it on Cocoa and offscreen.
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        const auto script = qEnvironmentVariable("LUAIDE_TEST_SCRIPT");
+        const auto expected = qEnvironmentVariable("LUAIDE_TEST_OPEN_DIR");
+        QTimer::singleShot(0, window, [&] {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            if (!dialog)
+            {
+                fail("Open Lua Script dialog missing");
+            }
+            const auto folder = dialog->directory().canonicalPath();
+            if (folder != QDir(expected).canonicalPath())
+            {
+                fail(qPrintable("File > Open started in " + folder + ", expected " + expected));
+            }
+            if (script.isEmpty())
+            {
+                dialog->reject();
+                return;
+            }
+            const QFileInfo file(script);
+            dialog->setDirectory(file.absolutePath());
+            auto* fileName = dialog->findChild<QLineEdit*>("fileNameEdit");
+            if (!fileName)
+            {
+                fail("Open Lua Script filename field missing");
+            }
+            fileName->setText(file.fileName());
+            static_cast<QDialog*>(dialog)->accept();
+        });
+        window->OnFileMenuOpen();
+        if (!script.isEmpty() && !QTest::qWaitFor([&] {
+            auto* view = window->GetCurrentView();
+            return view && QString::fromUtf8(view->m_Info.m_assetId.c_str()) == QFileInfo(script).canonicalFilePath();
+        }, 2000))
+        {
+            fail("File > Open did not open the selected script");
+        }
+    }
+
     void verify()
     {
         using namespace LUAEditor;
@@ -122,6 +177,12 @@ namespace
         if (!QFile::exists(":/general/hex_lua_icon") || !QFile::exists(":/styles/style_dark.qss"))
         {
             fail("resource collection missing");
+        }
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "folders")
+        {
+            verifyOpenDialog(window);
+            window->close();
+            return;
         }
         const QString path = qEnvironmentVariable("LUAIDE_TEST_SCRIPT");
         QFile script(path);

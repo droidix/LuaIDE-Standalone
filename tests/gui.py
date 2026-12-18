@@ -9,9 +9,8 @@ import sys
 import tempfile
 
 
-def launch(fixture, env):
-    folders = [fixture.parent / 'scripts'] if env['LUAIDE_TEST_MODE'] == 'editor' else []
-    with subprocess.Popen([sys.argv[1], *folders, str(fixture), '--forcestart'], env=env, cwd=fixture.parent,
+def launch(env, cwd, *paths):
+    with subprocess.Popen([sys.argv[1], *paths, '--forcestart'], env=env, cwd=cwd,
                           start_new_session=True) as process:
         try:
             if process.wait(timeout=60):
@@ -53,9 +52,33 @@ io.stderr:write('stderr from Lua')
         listener.bind(('127.0.0.1', 6777))
         listener.listen(1)
         listener.setblocking(False)
-    launch(fixture, env)
+    if env['LUAIDE_TEST_MODE'] == 'folders':
+        # Earlier Finder launches saved the process working directory as a project.
+        settings = Path(folder) / 'Library/Application Support/LuaIDE/O3DE/LuaIDE.ini'
+        settings.parent.mkdir(parents=True)
+        settings.write_text('[workspace]\nfolder=/\n')
+
+        def open_dialog(expected, script='', *, argument=None, recent=''):
+            options = dict(env, LUAIDE_TEST_OPEN_DIR=str(expected), LUAIDE_TEST_SCRIPT=str(script),
+                           LUAIDE_TEST_RECENT=str(recent))
+            launch(options, '/', *([argument] if argument else []))
+
+        open_dialog(folder, fixture)
+        open_dialog(folder, workspace / 'relative.lua')
+        open_dialog(workspace)
+        open_dialog(folder, argument=fixture)
+        open_dialog(workspace, recent=workspace / 'relative.lua')
+        project = fixture.parent / 'scripts'
+        open_dialog(project, fixture, argument=project)
+        open_dialog(project)
+        # An intentional selection of / still counts as a project.
+        open_dialog('/', fixture, argument='/')
+        open_dialog('/')
+        sys.exit(0)
+    folders = [fixture.parent / 'scripts'] if env['LUAIDE_TEST_MODE'] == 'editor' else []
+    launch(env, fixture.parent, *folders, fixture)
     if env['LUAIDE_TEST_MODE'] == 'persistence':
-        launch(fixture, dict(env, LUAIDE_TEST_MODE='restored'))
+        launch(dict(env, LUAIDE_TEST_MODE='restored'), fixture.parent, fixture)
     if env['LUAIDE_TEST_MODE'] == 'busy':
         with listener:
             try:

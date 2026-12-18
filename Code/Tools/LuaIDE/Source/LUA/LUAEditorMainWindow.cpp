@@ -20,7 +20,6 @@
 #include <AzCore/std/containers/map.h>
 #include <AzCore/std/delegate/delegate.h>
 #include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
-#include <AzFramework/StringFunc/StringFunc.h>
 #include <AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkAPI.h>
 #include <AzToolsFramework/UI/LegacyFramework/CustomMenus/CustomMenusAPI.h>
 #include <AzToolsFramework/UI/LegacyFramework/MainWindowSavedState.h>
@@ -327,21 +326,13 @@ namespace LUAEditor
         for (int i = size - 1; i >= 0; i--)
         {
             m_gui->menuOpenRecent->removeAction(actions[i]);
+            actions[i]->deleteLater();
         }
 
         for (auto& fileName : recentFiles)
         {
             QAction* action = new QAction(fileName, this);
-            connect(
-                action,
-                &QAction::triggered,
-                this,
-                [fileName]([[maybe_unused]] bool checked)
-                {
-                    constexpr bool errorOnNotFound = true;
-                    Context_DocumentManagement::Bus::Broadcast(
-                        &Context_DocumentManagement::Bus::Events::OnLoadDocument, fileName.toStdString().c_str(), errorOnNotFound);
-                });
+            connect(action, &QAction::triggered, this, [this, fileName] { OpenFile(fileName); });
             m_gui->menuOpenRecent->addAction(action);
         }
 
@@ -414,11 +405,34 @@ namespace LUAEditor
         {
             OpenFolder(QFileDialog::getExistingDirectory(this, tr("Open Folder"), m_fileModel->rootPath()));
         });
-        const QString folder = QSettings().value("workspace/folder").toString();
-        OpenFolder(QFileInfo(folder).isDir() ? folder : QDir::currentPath(), false);
+        // Older builds saved the working directory, often / under Finder. Only
+        // explicit folder choices use the new key, so choosing / still works.
+        QSettings settings;
+        const auto legacy = settings.value("workspace/folder").toString();
+        const auto fallback = legacy == QDir::rootPath() ? QString{} : legacy;
+        const QFileInfo project(settings.value("workspace/projectFolder", fallback).toString());
+        if (project.isAbsolute() && project.isDir())
+        {
+            SetWorkspaceFolder(project.canonicalFilePath());
+            return;
+        }
+
+        SetWorkspaceFolder(QDir::home().canonicalPath());
+        const QFileInfo lastScript(ReadRecentFiles().value(0));
+        if (lastScript.isAbsolute() && lastScript.dir().exists())
+        {
+            m_scriptDirectory = lastScript.absolutePath();
+        }
     }
 
-    void LUAEditorMainWindow::OpenFolder(const QString& path, bool reveal)
+    void LUAEditorMainWindow::SetWorkspaceFolder(const QString& root)
+    {
+        m_gui->m_assetBrowserTreeView->setRootIndex(m_fileModel->setRootPath(root));
+        m_scriptDirectory = root;
+        m_runner->SetFolder(root);
+    }
+
+    void LUAEditorMainWindow::OpenFolder(const QString& path)
     {
         const QFileInfo folder(path);
         if (!folder.isDir())
@@ -426,23 +440,24 @@ namespace LUAEditor
             return;
         }
         const QString root = folder.canonicalFilePath();
-        m_gui->m_assetBrowserTreeView->setRootIndex(m_fileModel->setRootPath(root));
-        m_lastOpenFilePath = root.toUtf8().constData();
-        QSettings().setValue("workspace/folder", root);
-        m_runner->SetFolder(root);
-        if (reveal)
-        {
-            m_gui->luaFilesDockWidget->show();
-            m_gui->luaFilesDockWidget->raise();
-        }
+        SetWorkspaceFolder(root);
+        QSettings().setValue("workspace/projectFolder", root);
+        m_gui->luaFilesDockWidget->show();
+        m_gui->luaFilesDockWidget->raise();
     }
 
     void LUAEditorMainWindow::OpenFile(const QString& path)
     {
-        const AZStd::string assetId = DocumentPath(path).toUtf8().constData();
+        const QString file = DocumentPath(path);
+        const AZStd::string assetId = file.toUtf8().constData();
         Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnLoadDocument, assetId, true);
-        m_lastOpenFilePath = QFileInfo(path).absolutePath().toUtf8().constData();
-        AddRecentFile(assetId.c_str());
+        const auto view = m_dOpenLUAView.find(assetId);
+        if (view == m_dOpenLUAView.end() || !view->second.luaViewWidget()->m_Info.m_bDataIsLoaded)
+        {
+            return;
+        }
+        m_scriptDirectory = QFileInfo(file).absolutePath();
+        AddRecentFile(file);
         UpdateOpenRecentMenu();
     }
 
@@ -854,7 +869,7 @@ namespace LUAEditor
     void LUAEditorMainWindow::OnFileMenuOpen()
     {
         const auto files = QFileDialog::getOpenFileNames(this, tr("Open Lua Script"),
-            m_lastOpenFilePath.c_str(), tr("Lua scripts (*.lua);;All files (*)"));
+            m_scriptDirectory, tr("Lua scripts (*.lua);;All files (*)"));
         for (const auto& path : files)
         {
             OpenFile(path);
@@ -1796,15 +1811,14 @@ namespace LUAEditor
 
     bool LUAEditorMainWindow::OnFileSaveDialog(const AZStd::string& assetName, AZStd::string& newAssetName)
     {
-        const QDir rootDir(m_fileModel->rootPath());
-
-        QString name = QFileDialog::getSaveFileName(this, QString(AZStd::string::format("Save File {%s}", assetName.c_str()).c_str()), m_lastOpenFilePath.size() > 0 ? m_lastOpenFilePath.c_str() : rootDir.absolutePath(), QString("*.lua"));
+        const QString name = QFileDialog::getSaveFileName(this, tr("Save File {%1}").arg(QString::fromUtf8(assetName.c_str())),
+            m_scriptDirectory, QString("*.lua"));
         if (name.isEmpty())
         {
             return false;
         }
 
-        AzFramework::StringFunc::Path::Split(name.toUtf8().data(), nullptr, &m_lastOpenFilePath);
+        m_scriptDirectory = QFileInfo(name).absolutePath();
         newAssetName = DocumentPath(name).toUtf8().constData();
 
         return true;

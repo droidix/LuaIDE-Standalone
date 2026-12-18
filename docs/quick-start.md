@@ -2,6 +2,8 @@
 
 Unzip the package into a writable folder. Open LuaIDE.app, choose **File → Open Folder** and select the included examples folder. Open hello.lua. Use the Debug menu if macOS reserves a function key.
 
+After a restart, **File → Open** starts in the project folder you chose. Without a project, it uses the folder of the most recent script in **Open Recent**, or your home folder if that location is unavailable.
+
 * **Run Without Debugging** runs the active file in a separate process. Check the Script Output dock.
 * Put the cursor on line 8, press **F9** to toggle a breakpoint and press **F5** to debug.
 * In the View menu, open the stack, locals and watched variables panels. At line 8, expand `user` and inspect `name`. Use the new-watch row to watch `user`.
