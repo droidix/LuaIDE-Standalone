@@ -1,6 +1,6 @@
 # Standalone LuaIDE extraction report
 
-The standalone repository contains the original O3DE LuaIDE, the selected AZ frameworks, RemoteTools and an independent Lua execution target. The source is pinned to [O3DE 3a8c16637ba348e570bcb53b113a2a0a16232ed4](upstream-provenance.md). The first working standalone application was committed as `d177871`, the runner as `afd876c` and the integrated debugger as `019861a`. The release binaries below were built at `06b6ae3`.
+The standalone repository contains the original O3DE LuaIDE, the selected AZ frameworks, RemoteTools and an independent Lua execution target. The source is pinned to [O3DE 3a8c16637ba348e570bcb53b113a2a0a16232ed4](upstream-provenance.md). The first working standalone application was committed as `d177871`, the runner as `afd876c` and the integrated debugger as `019861a`. The measurements below describe the source at `7744715` and the release binaries built at `06b6ae3`. See [dependency reduction](dependency-reduction.md) for subsequent changes.
 
 ## Source measurements
 

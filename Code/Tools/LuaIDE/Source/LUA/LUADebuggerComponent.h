@@ -53,12 +53,7 @@ namespace LUADebugger
         virtual void AttachDebugger(const char* scriptContextName);
         // Request to be detached from current context
         virtual void DetachDebugger();
-        // Request enumeration of classes registered in the current context
-        virtual void EnumRegisteredClasses(const char* scriptContextName);
-        // Request enumeration of eBusses registered in the current context
-        virtual void EnumRegisteredEBuses(const char* scriptContextName);
-        // Request enumeration of global methods and properties registered in the current context
-        virtual void EnumRegisteredGlobals(const char* scriptContextName);
+        // Start the standalone runner after synchronizing breakpoints.
         virtual void StartRunner();
         // create a breakpoint.  The debugName is the name that was given when the script was executed and represents
         // the 'document' (or blob of script) that the breakpoint is for.  The line number is relative to the start of that blob.

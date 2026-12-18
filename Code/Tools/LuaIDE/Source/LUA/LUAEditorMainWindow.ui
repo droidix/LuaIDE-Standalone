@@ -702,77 +702,6 @@
 			<addaction name="action_execute"/>
 			<addaction name="actionRestart"/>
 		</widget>
-		<widget class="QDockWidget" name="classReferenceDockWidget">
-			<property name="windowTitle">
-				<string>Classes Reference</string>
-			</property>
-			<attribute name="dockWidgetArea">
-				<number>1</number>
-			</attribute>
-			<widget class="QWidget" name="dockWidgetContents_2">
-				<layout class="QGridLayout" name="gridLayout">
-					<property name="leftMargin">
-						<number>0</number>
-					</property>
-					<property name="topMargin">
-						<number>0</number>
-					</property>
-					<property name="rightMargin">
-						<number>0</number>
-					</property>
-					<property name="bottomMargin">
-						<number>0</number>
-					</property>
-					<property name="spacing">
-						<number>0</number>
-					</property>
-					<item row="0" column="0">
-						<widget class="QLabel" name="classReferenceWarning">
-							<property name="text">
-								<string>Start a debug session to connect.</string>
-							</property>
-							<property name="textFormat">
-								<enum>Qt::MarkdownText</enum>
-							</property>
-						</widget>
-					</item>
-					<item row="1" column="0">
-						<widget class="AzQtComponents::FilteredSearchWidget" name="m_searchWidget" native="true"/>
-					</item>
-					<item row="2" column="0">
-						<widget class="DHClassReferenceWidget" name="classReferenceTreeView">
-							<property name="editTriggers">
-								<set>QAbstractItemView::NoEditTriggers</set>
-							</property>
-							<property name="tabKeyNavigation">
-								<bool>true</bool>
-							</property>
-							<property name="alternatingRowColors">
-								<bool>true</bool>
-							</property>
-							<property name="textElideMode">
-								<enum>Qt::ElideRight</enum>
-							</property>
-							<property name="indentation">
-								<number>16</number>
-							</property>
-							<property name="uniformRowHeights">
-								<bool>true</bool>
-							</property>
-							<property name="allColumnsShowFocus">
-								<bool>true</bool>
-							</property>
-							<property name="headerHidden">
-								<bool>true</bool>
-							</property>
-							<property name="expandsOnDoubleClick">
-								<bool>false</bool>
-							</property>
-						</widget>
-					</item>
-				</layout>
-			</widget>
-		</widget>
 		<widget class="QDockWidget" name="luaFilesDockWidget">
 			<property name="windowTitle">
 				<string>Lua Files</string>
@@ -1371,11 +1300,6 @@
 			<header>BreakpointPanel.hxx</header>
 		</customwidget>
 		<customwidget>
-			<class>DHClassReferenceWidget</class>
-			<extends>QTreeView</extends>
-			<header>ClassReferencePanel.hxx</header>
-		</customwidget>
-		<customwidget>
 			<class>DHWatchesWidget</class>
 			<extends>QTreeView</extends>
 			<header>WatchesPanel.hxx</header>
@@ -1389,12 +1313,6 @@
 			<class>LUAEditor::FindResults</class>
 			<extends>QWidget</extends>
 			<header>Source/LUA/LUAEditorFindResults.hxx</header>
-			<container>1</container>
-		</customwidget>
-		<customwidget>
-			<class>AzQtComponents::FilteredSearchWidget</class>
-			<extends>QWidget</extends>
-			<header>AzQtComponents/Components/FilteredSearchWidget.h</header>
 			<container>1</container>
 		</customwidget>
 		<customwidget>
@@ -2039,7 +1957,6 @@
 		<slot>OnViewMenuStack()</slot>
 		<slot>OnViewMenuLocals()</slot>
 		<slot>OnViewMenuWatch()</slot>
-		<slot>OnViewMenuReference()</slot>
 		<slot>OnViewMenuResetZoom()</slot>
 		<slot>OnSourceControlMenuCheckOut()</slot>
 		<slot>OnEditMenuFind()</slot>

@@ -12,7 +12,6 @@
 #include <AzCore/EBus/EBus.h>
 #include <AzCore/Script/ScriptContextDebug.h>
 #include <AzCore/Asset/AssetCommon.h>
-#include <AzFramework/Script/ScriptRemoteDebugging.h>
 
 namespace LUAEditor
 {
@@ -86,9 +85,6 @@ namespace LUAEditor
 
         // Replies to queries
         virtual void OnReceivedAvailableContexts(const AZStd::vector<AZStd::string>& contexts) = 0;
-        virtual void OnReceivedRegisteredClasses(const AzFramework::ScriptUserClassList& classes) = 0;
-        virtual void OnReceivedRegisteredEBuses(const AzFramework::ScriptUserEBusList& ebuses) = 0;
-        virtual void OnReceivedRegisteredGlobals(const AzFramework::ScriptUserMethodList& methods, const AzFramework::ScriptUserPropertyList& properties) = 0;
         virtual void OnReceivedLocalVariables(const AZStd::vector<AZStd::string>& vars) = 0;
         virtual void OnReceivedCallstack(const AZStd::vector<AZStd::string>& callstack) = 0;
 

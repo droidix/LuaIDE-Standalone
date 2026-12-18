@@ -52,14 +52,7 @@ namespace LUAEditor
         // Request to be detached from current context
         virtual void DetachDebugger() = 0;
 
-        // Request enumeration of classes registered in the current context
-        virtual void EnumRegisteredClasses(const char* scriptContextName) = 0;
-
-        // Request enumeration of eBuses registered in the current context
-        virtual void EnumRegisteredEBuses(const char* scriptContextName) = 0;
-
-        // Request enumeration of global methods and properties registered in the current context
-        virtual void EnumRegisteredGlobals(const char* scriptContextName) = 0;
+        // Start the standalone runner after synchronizing breakpoints.
         virtual void StartRunner() = 0;
 
         // create a breakpoint.  The debugName is the name that was given when the script was executed and represents

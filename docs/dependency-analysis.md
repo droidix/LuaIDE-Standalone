@@ -56,12 +56,12 @@ No rendering, physics, game simulation, animation, audio or terrain implementati
 | AzQtComponents | 666 | 117 | 110 | 0 |
 | AzToolsFramework | 166 | 29 | 29 | 0 |
 | RemoteTools | 5 | 2 | 3 | 3 |
-| LuaIDE | 77 | 27 | direct objects | 0 |
+| LuaIDE | 73 | 25 | direct objects | 0 |
 | Code/3rdParty | 20 | 1 | 1 CityHash | 1 CityHash |
 | Code/Editor styles | 2 | 0 | embedded | 0 |
 | Licenses and AzAutoGen | 4 | 0 | 0 | 0 |
 
-The external Lua archive contributes one onelua object to each executable, and mimalloc contributes 31 members to each. RapidXML and RapidJSON are headers. Of the 2,352 imported paths, 513 compile directly, 1,026 are included, 483 supply resources, 16 feed Qt generators, 8 feed packet generation, 13 are build manifests, 16 are attribution, 136 relate to other platforms or tooling, and 141 were unobserved. The latter include many public AzCore headers. See [dependency reduction](dependency-reduction.md) for the criteria used to retain these.
+The external Lua archive contributes one onelua object to each executable, and mimalloc contributes 31 members to each. RapidXML and RapidJSON are headers. Of the 2,348 imported paths, 511 compile directly, 1,024 are included, 483 supply resources, 16 feed Qt generators, 8 feed packet generation, 13 are build manifests, 16 are attribution, 136 relate to other platforms or tooling, and 141 were unobserved. The latter include many public AzCore headers. See [dependency reduction](dependency-reduction.md) for the criteria used to retain these.
 
 For the full per-translation-unit dependency lists run the following in the [build environment](building.md).
 

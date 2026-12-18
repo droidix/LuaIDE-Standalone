@@ -1242,7 +1242,7 @@ Code/Framework/AzCore/Platform/Windows/AzCore/std/string/fixed_string_Platform.i
 Code/Framework/AzCore/Platform/Windows/AzCore/std/time_Windows.cpp	other platform	-	-
 Code/Framework/AzCore/Platform/Windows/platform_windows_files.cmake	other platform	-	-
 Code/Framework/AzFramework/AzFramework/API/ApplicationAPI.h	included	LuaIDEApp	-
-Code/Framework/AzFramework/AzFramework/AzFrameworkAPI.h	included	AzFramework,AzToolsFramework,LuaIDEApp,LuaIDEGuiTests,LuaIDERunner	-
+Code/Framework/AzFramework/AzFramework/AzFrameworkAPI.h	included	AzFramework,AzToolsFramework,LuaIDEApp,LuaIDERunner	-
 Code/Framework/AzFramework/AzFramework/CommandLine/CommandLine.h	included	AzToolsFramework,LuaIDEApp,LuaIDEGuiTests	-
 Code/Framework/AzFramework/AzFramework/DocumentPropertyEditor/AdapterBuilder.h	included	AzToolsFramework,LuaIDEApp	-
 Code/Framework/AzFramework/AzFramework/DocumentPropertyEditor/DocumentAdapter.h	included	AzToolsFramework,LuaIDEApp	-
@@ -1266,7 +1266,7 @@ Code/Framework/AzFramework/AzFramework/Script/ScriptDebugAgentBus.h	included	AzF
 Code/Framework/AzFramework/AzFramework/Script/ScriptDebugMsgReflection.cpp	compiled	AzFramework	LuaIDE,LuaIDERunner
 Code/Framework/AzFramework/AzFramework/Script/ScriptDebugMsgReflection.h	included	AzFramework,LuaIDEApp	-
 Code/Framework/AzFramework/AzFramework/Script/ScriptRemoteDebugging.cpp	compiled	AzFramework	LuaIDE,LuaIDERunner
-Code/Framework/AzFramework/AzFramework/Script/ScriptRemoteDebugging.h	included	AzFramework,LuaIDEApp,LuaIDEGuiTests,LuaIDERunner	-
+Code/Framework/AzFramework/AzFramework/Script/ScriptRemoteDebugging.h	included	AzFramework,LuaIDEApp,LuaIDERunner	-
 Code/Framework/AzFramework/AzFramework/Script/ScriptRemoteDebuggingConstants.h	included	AzFramework,LuaIDEApp,LuaIDERunner	-
 Code/Framework/AzFramework/AzFramework/StringFunc/StringFunc.h	included	AzQtComponents,AzToolsFramework,LuaIDEApp	-
 Code/Framework/AzFramework/AzFramework/Translation/TranslationDef.h	included	AzToolsFramework,RemoteTools	-
@@ -2275,14 +2275,10 @@ Code/Tools/LuaIDE/Source/Editor/LuaEditor.rc	other platform	-	-
 Code/Tools/LuaIDE/Source/Editor/hex_lua.ico	resource	LuaIDE.icns	-
 Code/Tools/LuaIDE/Source/LUA/BreakpointPanel.cpp	compiled	LuaIDEApp	LuaIDE
 Code/Tools/LuaIDE/Source/LUA/BreakpointPanel.hxx	included	LuaIDEApp	-
-Code/Tools/LuaIDE/Source/LUA/ClassReferenceFilter.cpp	compiled	LuaIDEApp	LuaIDE
-Code/Tools/LuaIDE/Source/LUA/ClassReferenceFilter.hxx	included	LuaIDEApp	-
-Code/Tools/LuaIDE/Source/LUA/ClassReferencePanel.cpp	compiled	LuaIDEApp	LuaIDE
-Code/Tools/LuaIDE/Source/LUA/ClassReferencePanel.hxx	included	LuaIDEApp	-
 Code/Tools/LuaIDE/Source/LUA/CodeCompletion/LUACompleter.cpp	compiled	LuaIDEApp	LuaIDE
 Code/Tools/LuaIDE/Source/LUA/CodeCompletion/LUACompleter.hxx	included	LuaIDEApp	-
 Code/Tools/LuaIDE/Source/LUA/CodeCompletion/LUACompletionModel.cpp	compiled	LuaIDEApp	LuaIDE
-Code/Tools/LuaIDE/Source/LUA/CodeCompletion/LUACompletionModel.hxx	included	LuaIDEApp,LuaIDEGuiTests	-
+Code/Tools/LuaIDE/Source/LUA/CodeCompletion/LUACompletionModel.hxx	included	LuaIDEApp	-
 Code/Tools/LuaIDE/Source/LUA/DebugAttachmentButton.cpp	compiled	LuaIDEApp	LuaIDE
 Code/Tools/LuaIDE/Source/LUA/DebugAttachmentButton.hxx	included	LuaIDEApp,LuaIDEGuiTests	-
 Code/Tools/LuaIDE/Source/LUA/LUABreakpointTrackerMessages.cpp	compiled	LuaIDEApp	LuaIDE

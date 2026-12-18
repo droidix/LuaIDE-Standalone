@@ -7,7 +7,7 @@ The baseline is Open 3D Engine [3a8c16637ba348e570bcb53b113a2a0a16232ed4](https:
 | Record | Meaning |
 | --- | --- |
 | [upstream-commit.txt](upstream-commit.txt) | Full Git object name of the baseline |
-| [upstream-files.tsv](upstream-files.tsv) | Destination, original path, original Git blob ID and original content SHA-256 for each of 2,352 imports |
+| [upstream-files.tsv](upstream-files.tsv) | Destination, original path, original Git blob ID and original content SHA-256 for each of 2,348 imports |
 | [modified-upstream.tsv](modified-upstream.tsv) | Locally adapted paths with their **current** SHA-256 hashes |
 | [standalone-files.txt](standalone-files.txt) | New repository paths, including supporting license texts and these inventories |
 | [dependency-files.tsv](dependency-files.tsv) | Per-file build role, observed consumers and link-map evidence |

@@ -232,16 +232,4 @@ namespace LUAEditor
         virtual const LUAKeywordsType* GetLUAKeywords() = 0;
         virtual const LUAKeywordsType* GetLUALibraryFunctions() = 0;
     };
-
-    class HighlightedWordNotifications
-        : public AZ::EBusTraits
-    {
-    public:
-        static const AZ::EBusAddressPolicy AddressPolicy = AZ::EBusAddressPolicy::Single;
-
-        typedef AZ::EBus<HighlightedWordNotifications> Bus;
-        typedef Bus::Handler Handler;
-
-        virtual void LUALibraryFunctionsUpdated() = 0;
-    };
 }

@@ -21,6 +21,7 @@
 #include <AzCore/Script/ScriptContext.h>
 
 #include <AzFramework/Script/ScriptDebugMsgReflection.h>
+#include <AzFramework/Script/ScriptRemoteDebugging.h>
 #include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
 
 
@@ -226,29 +227,6 @@ namespace LUADebugger
                         LUAEditor::Context_DebuggerManagement::Bus::Broadcast(
                             &LUAEditor::Context_DebuggerManagement::OnReceivedCallstack, callstack);
                     }
-                    else if (azrtti_istypeof<AzFramework::ScriptDebugRegisteredGlobalsResult*>(msg.get()))
-                    {
-                        AzFramework::ScriptDebugRegisteredGlobalsResult* registeredGlobals =
-                            azdynamic_cast<AzFramework::ScriptDebugRegisteredGlobalsResult*>(msg.get());
-                        LUAEditor::Context_DebuggerManagement::Bus::Broadcast(
-                            &LUAEditor::Context_DebuggerManagement::OnReceivedRegisteredGlobals,
-                            registeredGlobals->m_methods,
-                            registeredGlobals->m_properties);
-                    }
-                    else if (azrtti_istypeof<AzFramework::ScriptDebugRegisteredClassesResult*>(msg.get()))
-                    {
-                        AzFramework::ScriptDebugRegisteredClassesResult* registeredClasses =
-                            azdynamic_cast<AzFramework::ScriptDebugRegisteredClassesResult*>(msg.get());
-                        LUAEditor::Context_DebuggerManagement::Bus::Broadcast(
-                            &LUAEditor::Context_DebuggerManagement::OnReceivedRegisteredClasses, registeredClasses->m_classes);
-                    }
-                    else if (azrtti_istypeof<AzFramework::ScriptDebugRegisteredEBusesResult*>(msg.get()))
-                    {
-                        AzFramework::ScriptDebugRegisteredEBusesResult* registeredEBuses =
-                            azdynamic_cast<AzFramework::ScriptDebugRegisteredEBusesResult*>(msg.get());
-                        LUAEditor::Context_DebuggerManagement::Bus::Broadcast(
-                            &LUAEditor::Context_DebuggerManagement::OnReceivedRegisteredEBuses, registeredEBuses->m_ebusList);
-                    }
                     else
                     {
                         AZ_Assert(false, "We received a message of an unrecognized class type!");
@@ -290,33 +268,6 @@ namespace LUADebugger
         if (m_remoteTools && GetDesiredTarget(targetInfo))
         {
             m_remoteTools->SendRemoteToolsMessage(targetInfo, AzFramework::ScriptDebugRequest(AZ_CRC_CE("DetachDebugger")));
-        }
-    }
-
-    void Component::EnumRegisteredClasses(const char* scriptContextName)
-    {
-        AzFramework::RemoteToolsEndpointInfo targetInfo;
-        if (m_remoteTools && GetDesiredTarget(targetInfo))
-        {
-            m_remoteTools->SendRemoteToolsMessage(targetInfo, AzFramework::ScriptDebugRequest(AZ_CRC_CE("EnumRegisteredClasses"), scriptContextName));
-        }
-    }
-
-    void Component::EnumRegisteredEBuses(const char* scriptContextName)
-    {
-        AzFramework::RemoteToolsEndpointInfo targetInfo;
-        if (m_remoteTools && GetDesiredTarget(targetInfo))
-        {
-            m_remoteTools->SendRemoteToolsMessage(targetInfo, AzFramework::ScriptDebugRequest(AZ_CRC_CE("EnumRegisteredEBuses"), scriptContextName));
-        }
-    }
-
-    void Component::EnumRegisteredGlobals(const char* scriptContextName)
-    {
-        AzFramework::RemoteToolsEndpointInfo targetInfo;
-        if (m_remoteTools && GetDesiredTarget(targetInfo))
-        {
-            m_remoteTools->SendRemoteToolsMessage(targetInfo, AzFramework::ScriptDebugRequest(AZ_CRC_CE("EnumRegisteredGlobals"), scriptContextName));
         }
     }
 

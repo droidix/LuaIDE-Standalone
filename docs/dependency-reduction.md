@@ -30,6 +30,10 @@ The reduction removed 18 more imports (111,336 bytes). The Ninja compilation dat
 
 Subsequent tests added a native Lua module, bringing the test-enabled build to 561 compilation records. The module is built only for testing. The three reduction commits are `d5adb09` (unused files and services), `9303dbc` (transport) and `a13d3b6` (compression).
 
+## Classes Reference dock
+
+LuaIDERunner supplies no O3DE game bindings. The editor no longer requests registered classes, EBuses or globals on attachment. Removing the dock and its filter eliminated four imports and two compilation units, leaving 2,348 imported paths and 559 compilation records. Completion and highlighting use the linked Lua standard library independently of the debugger.
+
 ## Retained boundaries
 
 The same audit shows several AzCore and AzQtComponents archive members are built but absent from both maps. Keeping their original platform manifests and related headers together makes upstream synchronization less error prone. Qt moc objects, resource aliases and the AZ module descriptor table can keep less obvious dependencies alive. A missing header observation on arm64 also says little about Windows, x86 vector implementations or Linux. The existing platform source and supporting manifests remain wherever practical. Nothing in the desktop target builds test applications from the engine, its editor or additional Gems.

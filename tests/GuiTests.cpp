@@ -8,16 +8,17 @@
 #include <Source/LUA/LUAEditorPlainTextEdit.hxx>
 
 #include <Source/LUA/LUAEditorSettingsDialog.hxx>
-#include <Source/LUA/CodeCompletion/LUACompletionModel.hxx>
 #include <Source/LUA/DebugAttachmentButton.hxx>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDropEvent>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProcess>
@@ -44,6 +45,25 @@ namespace
     }
 
     void verifyDebug(LUAEditor::LUAEditorMainWindow* window);
+
+    void verifyCompletions(LUAEditor::LUAEditorPlainTextEdit* editor)
+    {
+        auto* completer = editor ? editor->findChild<QCompleter*>() : nullptr;
+        if (!completer)
+        {
+            fail("editor completer missing");
+        }
+        const auto previous = completer->completionPrefix();
+        for (const auto& name : QStringList{ "function", "print", "math.sqrt", "utf8.len" })
+        {
+            completer->setCompletionPrefix(name.chopped(1));
+            if (completer->currentCompletion() != name.section('.', -1))
+            {
+                fail(qPrintable("missing completion for " + name));
+            }
+        }
+        completer->setCompletionPrefix(previous);
+    }
 
     // The IPC listener polls every 10 ms. Leave a main-thread application
     // request open across several polls to catch off-thread use of this bus.
@@ -88,6 +108,17 @@ namespace
         {
             fail("main window or docks missing");
         }
+        auto* viewMenu = window->findChild<QMenu*>("menuView");
+        auto* browser = window->findChild<QDockWidget*>("luaFilesDockWidget");
+        if (!viewMenu || !browser || !viewMenu->actions().contains(browser->toggleViewAction()))
+        {
+            fail("Lua Files is missing from the View menu");
+        }
+        if (window->findChild<QDockWidget*>("classReferenceDockWidget") ||
+            std::ranges::any_of(viewMenu->actions(), [](const QAction* action) { return action->text() == "Classes Reference"; }))
+        {
+            fail("standalone editor still exposes the O3DE class reference");
+        }
         if (!QFile::exists(":/general/hex_lua_icon") || !QFile::exists(":/styles/style_dark.qss"))
         {
             fail("resource collection missing");
@@ -128,13 +159,7 @@ namespace
         {
             fail("syntax highlighting missing");
         }
-        const HighlightedWords::LUAKeywordsType* words = nullptr;
-        HighlightedWords::Bus::BroadcastResult(words, &HighlightedWords::GetLUALibraryFunctions);
-        if (!editor->findChild<CompletionModel*>() || !words || !words->contains("print") ||
-            !words->contains("math.sqrt") || !words->contains("utf8.len"))
-        {
-            fail("standard library completions missing");
-        }
+        verifyCompletions(editor);
 
         window->OnEditMenuFoldAll();
         if (doc->findBlockByNumber(2).isVisible())
@@ -236,7 +261,6 @@ namespace
         {
             fail("folder browser missing");
         }
-        auto* browser = window->findChild<QDockWidget*>("luaFilesDockWidget");
         const auto folder = QFileInfo(path).canonicalPath();
         if (model->rootPath() != folder + "/scripts" || window->GetAllViews().size() != 1)
         {
@@ -797,6 +821,8 @@ namespace
         toggle(8);
         trigger("action_continue");
         pause(8);
+        auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+        verifyCompletions(editor);
         expectTable(locals, "user");
         watch("user");
         expectTable(watches, "user");
@@ -813,7 +839,6 @@ namespace
             fail("missing caller frame");
         }
         stack->doubleClicked(stack->model()->index(1, 1));
-        auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
         if (editor->document()->findBlock(editor->textCursor().selectionStart()).blockNumber() != 7)
         {
             fail("stack navigation with spaces in path");

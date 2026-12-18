@@ -13,7 +13,7 @@
 * Run and Debug save the selected entry automatically. Save edited modules separately. The run settings belong to the selected folder and a configured entry overrides the active tab. Arguments follow Qt's `QProcess::splitCommand` quoting rules. There is no shell expansion.
 * The IDE captures UTF-8 stdout and stderr. Script Output is bounded to 5,000 blocks and approximately 512 Ki characters. Use the CLI runner for interactive stdin or to redirect raw output. Stop controls the owned runner. A script can create independent processes with the standard libraries.
 * Use trusted scripts and native modules. They run with your account privileges, including filesystem access. Process separation is for crash isolation.
-* The desktop interpreter is Lua 5.5.1. Native modules must match that Lua ABI and the host architecture. O3DE-specific game bindings, asset catalogs, game entities and Gem services are absent. The upstream class reference can therefore be sparse. Historical implementation names and the Lua documentation link still refer to O3DE.
+* The desktop interpreter is Lua 5.5.1. Native modules must match that Lua ABI and the host architecture. O3DE-specific game bindings, asset catalogs, game entities and Gem services are absent. Historical implementation names and the Lua documentation link still refer to O3DE.
 
 ## Debugger
 

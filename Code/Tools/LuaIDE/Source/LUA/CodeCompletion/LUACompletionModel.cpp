@@ -12,12 +12,6 @@
 
 namespace LUAEditor
 {
-    void CompletionModel::LUAName::Reset()
-    {
-        m_children.clear();
-        m_fastLookup.clear();
-    }
-
     void CompletionModel::LUAName::AddName(const QStringList& nameList, int index)
     {
         if (index >= nameList.size())
@@ -51,37 +45,17 @@ namespace LUAEditor
     CompletionModel::CompletionModel(QObject* pParent)
         : QAbstractItemModel(pParent)
     {
-        HighlightedWordNotifications::Handler::BusConnect();
-        UpdateKeywords();
-    }
-
-    CompletionModel::~CompletionModel()
-    {
-        HighlightedWordNotifications::Handler::BusDisconnect();
-    }
-
-    void CompletionModel::UpdateKeywords()
-    {
         const HighlightedWords::LUAKeywordsType* keywords = nullptr;
         HighlightedWords::Bus::BroadcastResult(keywords, &HighlightedWords::Bus::Events::GetLUAKeywords);
         const HighlightedWords::LUAKeywordsType* libraryFuncs = nullptr;
         HighlightedWords::Bus::BroadcastResult(libraryFuncs, &HighlightedWords::Bus::Events::GetLUALibraryFunctions);
 
-        m_keywords.clear();
-        m_builtIns.Reset();
-
-        for (const auto& keyword : *keywords)
+        for (const auto* names : { keywords, libraryFuncs })
         {
-            m_keywords.push_back(keyword.c_str());
-        }
-        for (const auto& keyword : *libraryFuncs)
-        {
-            m_keywords.push_back(keyword.c_str());
-        }
-
-        for (const auto& keyword : m_keywords)
-        {
-            m_builtIns.AddName(keyword.split(luaSplitRegex));
+            for (const auto& name : *names)
+            {
+                m_builtIns.AddName(QString::fromUtf8(name.c_str()).split(luaSplitRegex));
+            }
         }
         OnScopeNamesUpdated(QStringList());
     }
@@ -217,10 +191,5 @@ namespace LUAEditor
     int CompletionModel::columnCount(const QModelIndex&) const
     {
         return 1;
-    }
-
-    void CompletionModel::LUALibraryFunctionsUpdated()
-    {
-        UpdateKeywords();
     }
 }

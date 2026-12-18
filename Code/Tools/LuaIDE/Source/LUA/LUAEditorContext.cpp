@@ -83,7 +83,6 @@ namespace LUAEditor
         , m_connectedState(false)
         , m_fileIO(nullptr)
     {
-        m_referenceModel = new QStandardItemModel();
         m_numOutstandingOperations = 0;
         s_pLUAEditorScriptPtr = this;
         m_bProcessingActivate = false;
@@ -99,7 +98,6 @@ namespace LUAEditor
     Context::~Context()
     {
         s_pLUAEditorScriptPtr = nullptr;
-        delete m_referenceModel;
 
         for (auto errorData : m_errorData)
         {
@@ -811,7 +809,7 @@ namespace LUAEditor
             {
                 if (!m_pLUAEditorMainWindow)
                 {
-                    m_pLUAEditorMainWindow = aznew LUAEditorMainWindow(m_referenceModel, m_connectedState);
+                    m_pLUAEditorMainWindow = aznew LUAEditorMainWindow(m_connectedState);
                 }
 
                 m_pLUAEditorMainWindow->show();
@@ -1736,12 +1734,6 @@ namespace LUAEditor
         //AZ_TracePrintf(LUAEditorDebugName, "Context::OnDebuggerAttached()\n");
 
         Context_ControlManagement::Bus::Broadcast(&Context_ControlManagement::Bus::Events::OnDebuggerAttached);
-        LUAEditorDebuggerMessages::Bus::Broadcast(
-            &LUAEditorDebuggerMessages::Bus::Events::EnumRegisteredClasses, m_currentTargetContext.c_str());
-        LUAEditorDebuggerMessages::Bus::Broadcast(
-            &LUAEditorDebuggerMessages::Bus::Events::EnumRegisteredEBuses, m_currentTargetContext.c_str());
-        LUAEditorDebuggerMessages::Bus::Broadcast(
-            &LUAEditorDebuggerMessages::Bus::Events::EnumRegisteredGlobals, m_currentTargetContext.c_str());
         LUAEditorMainWindowMessages::Bus::Broadcast(&LUAEditorMainWindowMessages::Bus::Events::OnConnectedToDebugger);
         LUAWatchesDebuggerMessages::Bus::Broadcast(&LUAWatchesDebuggerMessages::Bus::Events::OnDebuggerAttached);
 
@@ -1895,207 +1887,6 @@ namespace LUAEditor
         RequestAttachDebugger();
     }
 
-    void Context::OnReceivedRegisteredClasses(const AzFramework::ScriptUserClassList& classes)
-    {
-        AZ_TracePrintf(LUAEditorDebugName, "Context::OnReceivedRegisteredClasses()\n");
-        // Reset the class reference for the current target
-        ContextReference& reference = m_reference[m_currentTargetContext];
-        reference.m_classes = classes;
-        UpdateReferenceWindow();
-    }
-
-    void Context::OnReceivedRegisteredEBuses(const AzFramework::ScriptUserEBusList& ebuses)
-    {
-        AZ_TracePrintf(LUAEditorDebugName, "Context::OnReceivedRegisteredEBuses()\n");
-
-        ContextReference& reference = m_reference[m_currentTargetContext];
-        reference.m_buses = ebuses;
-        UpdateReferenceWindow();
-    }
-
-    void Context::OnReceivedRegisteredGlobals(const AzFramework::ScriptUserMethodList& methods, const AzFramework::ScriptUserPropertyList& properties)
-    {
-        AZ_TracePrintf(LUAEditorDebugName, "Context::OnReceivedRegisteredGlobals()\n");
-
-        ContextReference& reference = m_reference[m_currentTargetContext];
-        reference.m_globals.m_methods = methods;
-        reference.m_globals.m_properties = properties;
-        UpdateReferenceWindow();
-    }
-
-    AZStd::string GetTooltip(const AzFramework::ScriptUserPropertyInfo& propInfo)
-    {
-        static const char* lut[2][2] =
-        {
-            { "Locked", "WO" },
-            { "RO", "R/W" }
-        };
-        AZStd::string rw = lut[propInfo.m_isRead][propInfo.m_isWrite];
-        return propInfo.m_name + "[" + rw + "]";
-    }
-
-    AZStd::string GetTooltip(const AzFramework::ScriptUserMethodInfo& methodInfo)
-    {
-        return methodInfo.m_name + "(" + methodInfo.m_dbgParamInfo + ")";
-    }
-
-    AZStd::string GetTooltip(const AzFramework::ScriptUserClassInfo& classInfo)
-    {
-        return classInfo.m_name + "()";
-    }
-
-    AZStd::string GetTooltip(const AzFramework::ScriptUserEBusInfo& ebusInfo)
-    {
-        return ebusInfo.m_name;
-    }
-
-    void Context::UpdateReferenceWindow()
-    {
-        const ContextReference& reference = m_reference[m_currentTargetContext];
-
-        m_LUAKeywords.clear();
-        AddDefaultLUAKeywords();
-
-        m_LUALibraryFunctions.clear();
-        AddDefaultLUALibraryFunctions();
-
-        m_referenceModel->clear();
-
-        // Globals
-        ReferenceItem* global = aznew ReferenceItem("Globals", AZ::u64(0));
-        global->setToolTip("Globals");
-        global->setWhatsThis("Global Methods and Variables");
-        m_referenceModel->appendRow(global);
-
-        for (const auto& methodInfo : reference.m_globals.m_methods)
-        {
-            ReferenceItem* method = aznew ReferenceItem(methodInfo.m_name.c_str(), AZ::u64(0));
-            method->setToolTip(QString::fromUtf8(GetTooltip(methodInfo).c_str()));
-            method->setWhatsThis(QString::fromUtf8(methodInfo.m_name.c_str()));
-
-            global->appendRow(method);
-
-            m_LUALibraryFunctions.insert(methodInfo.m_name);
-        }
-        for (const auto& propInfo : reference.m_globals.m_properties)
-        {
-            ReferenceItem* variable = aznew ReferenceItem(propInfo.m_name.c_str(), AZ::u64(0));
-            variable->setToolTip(QString::fromUtf8(GetTooltip(propInfo).c_str()));
-            variable->setWhatsThis(QString::fromUtf8(propInfo.m_name.c_str()));
-
-            global->appendRow(variable);
-
-            m_LUAKeywords.insert(propInfo.m_name);
-        }
-
-        // Classes
-        ReferenceItem* classes = aznew ReferenceItem("Classes", AZ::u64(0));
-        classes->setToolTip("Classes");
-        classes->setWhatsThis("Classes");
-        m_referenceModel->appendRow(classes);
-
-        for (const auto& classInfo : reference.m_classes)
-        {
-            ReferenceItem* classItem = aznew ReferenceItem(QString::fromUtf8(classInfo.m_name.c_str()), 0);
-            classItem->setToolTip(QString::fromUtf8(classInfo.m_name.c_str()));
-            classItem->setWhatsThis(QString::fromUtf8(classInfo.m_name.c_str()));
-            classes->appendRow(classItem);
-
-            for (const auto& methodInfo : classInfo.m_methods)
-            {
-                ReferenceItem* methodItem = aznew ReferenceItem(QString::fromUtf8((methodInfo.m_name + "( " + methodInfo.m_dbgParamInfo + " )").c_str()), 0);
-                methodItem->setToolTip(QString::fromUtf8(GetTooltip(methodInfo).c_str()));
-                methodItem->setWhatsThis(QString::fromUtf8(methodInfo.m_name.c_str()));
-
-                classItem->appendRow(methodItem);
-
-                m_LUALibraryFunctions.insert(classInfo.m_name + "." + methodInfo.m_name);
-            }
-            for (const auto& propInfo : classInfo.m_properties)
-            {
-                ReferenceItem* propItem = aznew ReferenceItem(propInfo.m_name.c_str(), 0);
-                propItem->setToolTip(QString::fromUtf8(GetTooltip(propInfo).c_str()));
-                propItem->setWhatsThis(QString::fromUtf8(propInfo.m_name.c_str()));
-
-                classItem->appendRow(propItem);
-
-                m_LUALibraryFunctions.insert(classInfo.m_name + "." + propInfo.m_name);
-            }
-        }
-
-        // Buses
-        ReferenceItem* buses = aznew ReferenceItem("EBuses", AZ::u64(0));
-        buses->setToolTip("EBuses");
-        buses->setWhatsThis("EBuses");
-        m_referenceModel->appendRow(buses);
-
-        for (auto const &ebusInfo : reference.m_buses)
-        {
-            // Make a reference item from the info-block for displaying in the class hierarchy and add it to the reference table.
-            ReferenceItem* ebus = aznew ReferenceItem(QString::fromUtf8(ebusInfo.m_name.c_str()), 0);
-            ebus->setToolTip(QString::fromUtf8(GetTooltip(ebusInfo).c_str()));
-            ebus->setWhatsThis(QString::fromUtf8(ebusInfo.m_name.c_str()));
-            buses->appendRow(ebus);
-
-            if (!ebusInfo.m_events.empty())
-            {
-                ReferenceItem* eventRoot = aznew ReferenceItem("Event", 0);
-                ReferenceItem* broadcastRoot = (ebusInfo.m_canBroadcast) ? aznew ReferenceItem("Broadcast", 0) : nullptr;
-                ReferenceItem* notificationsRoot = (ebusInfo.m_hasHandler) ? aznew ReferenceItem("Notifications", 0) : nullptr;
-
-                for (auto const &eventInfo : ebusInfo.m_events)
-                {
-                    // Construct the visual element for displaying in the reference pane.
-                    ReferenceItem* eventItem = aznew ReferenceItem(QString::fromUtf8(GetTooltip(eventInfo).c_str()), 0);
-                    eventItem->setToolTip(QString::fromUtf8(GetTooltip(eventInfo).c_str()));
-                    eventItem->setWhatsThis(QString::fromUtf8(eventInfo.m_name.c_str()));
-
-                    if (eventInfo.m_category == "Event")
-                    {
-                        eventRoot->appendRow(eventItem);
-                        m_LUALibraryFunctions.insert(ebusInfo.m_name + ".Event." + eventInfo.m_name);
-
-                    }
-                    else if (eventInfo.m_category == "Broadcast" && broadcastRoot)
-                    {
-                        broadcastRoot->appendRow(eventItem);
-                        m_LUALibraryFunctions.insert(ebusInfo.m_name + ".Broadcast." + eventInfo.m_name);
-                    }
-                    else if (eventInfo.m_category == "Notification" && notificationsRoot)
-                    {
-                        notificationsRoot->appendRow(eventItem);
-                    }
-                    else
-                    {
-                        // This should not happen, but in the case that we somehow have a handler or broadcast
-                        // and nowhere to attach it, let's at least not leak it
-                        delete eventItem;
-                    }
-                }
-
-                // Add the root nodes that have children to the bus tree, delete empty roots
-                for (ReferenceItem* rootNode : { eventRoot, broadcastRoot, notificationsRoot })
-                {
-                    if (rootNode && rootNode->rowCount() > 0)
-                    {
-                        ebus->appendRow(rootNode);
-                    }
-                    else if (rootNode)
-                    {
-                        delete rootNode;
-                    }
-                }
-            }
-        }
-
-        if (m_pLUAEditorMainWindow)
-        {
-            Q_EMIT m_pLUAEditorMainWindow->OnReferenceDataChanged();
-        }
-
-        HighlightedWordNotifications::Bus::Broadcast(&HighlightedWordNotifications::Bus::Events::LUALibraryFunctionsUpdated);
-    }
-
     void Context::OnReceivedLocalVariables(const AZStd::vector<AZStd::string>& vars)
     {
         //AZ_TracePrintf(LUAEditorDebugName, "Context::OnReceivedLocalVariables()\n");
@@ -2214,7 +2005,6 @@ namespace LUAEditor
         LUAEditor::Context_ControlManagement::Bus::Broadcast(
             &LUAEditor::Context_ControlManagement::Bus::Events::OnTargetContextPrepared, m_currentTargetContext);
 
-        UpdateReferenceWindow();
         RequestAttachDebugger();
     }
 
@@ -2228,18 +2018,6 @@ namespace LUAEditor
     void Context::RequestAttachDebugger()
     {
         LUAEditorDebuggerMessages::Bus::Broadcast(&LUAEditorDebuggerMessages::Bus::Events::AttachDebugger, m_currentTargetContext.c_str());
-    }
-
-    ReferenceItem::ReferenceItem(const QIcon& icon, const QString& text, size_t id)
-        : QStandardItem(icon, text)
-        , m_Id(id)
-    {
-    }
-
-    ReferenceItem::ReferenceItem(const QString& text, size_t id)
-        : QStandardItem(text)
-        , m_Id(id)
-    {
     }
 
     void LUAEditorContextSavedState::Reflect(AZ::ReflectContext* reflection)

@@ -10,18 +10,18 @@
 
 #ifndef Q_MOC_RUN
 #include <AzCore/base.h>
-#include <Source/LUA/LUAEditorStyleMessages.h>
+#include <AzCore/Memory/SystemAllocator.h>
 
-#include <QStringListModel>
+#include <QAbstractItemModel>
+#include <QMap>
 #include <QRegularExpression>
 #endif
 
 
 namespace LUAEditor
 {
-    class CompletionModel 
+    class CompletionModel
         : public QAbstractItemModel
-        , private HighlightedWordNotifications::Handler
     {
         Q_OBJECT
 
@@ -29,7 +29,6 @@ namespace LUAEditor
         AZ_CLASS_ALLOCATOR(CompletionModel, AZ::SystemAllocator);
 
         CompletionModel(QObject *pParent = nullptr);
-        virtual ~CompletionModel();
 
         QVariant data(const QModelIndex& index, int role) const override;
         Qt::ItemFlags flags(const QModelIndex& index) const override;
@@ -43,9 +42,6 @@ namespace LUAEditor
         void OnScopeNamesUpdated(const QStringList& scopeNames);
 
     private:
-        void LUALibraryFunctionsUpdated() override;
-        void UpdateKeywords();
-
         struct LUAName
         {
             const QString* m_name{ nullptr };
@@ -54,13 +50,11 @@ namespace LUAEditor
             QList<LUAName*> m_fastLookup;
             void AddName(const QStringList& nameList, int index = 0);
             void GenerateFastLookup();
-            void Reset();
         };
 
         QRegularExpression luaSplitRegex{R"([.:])"};
 
         LUAName m_root;
         LUAName m_builtIns;
-        QStringList m_keywords;
     };
 }

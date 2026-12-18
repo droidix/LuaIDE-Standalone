@@ -30,7 +30,6 @@
 #include <Source/LUA/LUAEditorDebuggerMessages.h>
 #include <Source/LUA/TargetContextButton.hxx>
 
-#include "ClassReferenceFilter.hxx"
 #include "DebugAttachmentButton.hxx"
 #include "LUABreakpointTrackerMessages.h"
 #include "LUAEditorContextMessages.h"
@@ -78,7 +77,7 @@ namespace LUAEditor
 
     //////////////////////////////////////////////////////////////////////////
     //LUAEditorMainWindow
-    LUAEditorMainWindow::LUAEditorMainWindow(QStandardItemModel* dataModel, bool connectedState, QWidget* parent, Qt::WindowFlags flags)
+    LUAEditorMainWindow::LUAEditorMainWindow(bool connectedState, QWidget* parent, Qt::WindowFlags flags)
         : QMainWindow(parent, flags)
         , m_lastFocusedAssetId()
         , m_ptrFindDialog(nullptr)
@@ -232,7 +231,6 @@ namespace LUAEditor
         m_gui->menuView->addAction(m_gui->stackDockWidget->toggleViewAction());
         m_gui->menuView->addAction(m_gui->localsDockWidget->toggleViewAction());
         m_gui->menuView->addAction(m_gui->findResultsDockWidget->toggleViewAction());
-        m_gui->menuView->addAction(m_gui->classReferenceDockWidget->toggleViewAction());
         m_gui->menuView->addAction(m_gui->m_dockLog->toggleViewAction());
         m_gui->menuView->addAction(m_gui->luaFilesDockWidget->toggleViewAction());
 
@@ -244,14 +242,6 @@ namespace LUAEditor
 
         SetDebugControlsToInitial();
         SetEditContolsToNoFilesOpen();
-        // whats the current target anyway?
-
-        // dataModel is the sole point of contact between our Context and its LUA debugger class information
-        m_ClassReferenceFilter = aznew ClassReferenceFilterModel(this);
-        m_ClassReferenceFilter->setSourceModel(dataModel);
-        m_gui->classReferenceTreeView->setModel(m_ClassReferenceFilter);
-
-        connect(m_gui->m_searchWidget, &AzQtComponents::FilteredSearchWidget::TextFilterChanged, this, &LUAEditorMainWindow::luaClassFilterTextChanged);
 
         connect(m_gui->actionOpen, SIGNAL(triggered(bool)), this, SLOT(OnFileMenuOpen()));
 
@@ -267,15 +257,6 @@ namespace LUAEditor
             auto newState = AZ::UserSettings::CreateFind<LUAEditorMainWindowSavedState>(AZ_CRC_CE("LUA EDITOR MAIN WINDOW STATE"), AZ::UserSettings::CT_LOCAL);
             newState->m_bAutoReloadUnmodifiedFiles = newValue;
         });
-
-        connect(this, &LUAEditorMainWindow::OnReferenceDataChanged, this, [this]() {
-            luaClassFilterTextChanged(m_ClassReferenceFilter->GetFilter());
-            if (auto* view = GetCurrentView())
-            {
-                // Update syntax highlighting now that the project libraries are loaded
-                view->UpdateFont();
-            }
-         });
 
         // preset our running state based on outside conditions when we are created
         if (connectedState)
@@ -688,13 +669,6 @@ namespace LUAEditor
         m_gui->watchDockWidget->setFocus();
     }
 
-    void LUAEditorMainWindow::OnOpenReferenceView()
-    {
-        show();
-        m_gui->classReferenceDockWidget->show();
-        m_gui->classReferenceDockWidget->setFocus();
-    }
-
     void LUAEditorMainWindow::OnOpenBreakpointsView()
     {
         show();
@@ -819,7 +793,6 @@ namespace LUAEditor
         m_gui->stackWarning->setHidden(hasTarget);
         m_gui->watchWarning->setHidden(hasTarget);
         m_gui->localsWarning->setHidden(hasTarget);
-        m_gui->classReferenceWarning->setHidden(hasTarget);
 
         if (hasTarget)
             m_pTargetButton->ConnectToFirstTargetIfNotConnected();
@@ -1503,11 +1476,6 @@ namespace LUAEditor
         OnOpenWatchView();
     }
 
-    void LUAEditorMainWindow::OnViewMenuReference()
-    {
-        OnOpenReferenceView();
-    }
-
     void LUAEditorMainWindow::OnViewMenuFind1()
     {
         OnOpenFindView(0);
@@ -1962,20 +1930,6 @@ namespace LUAEditor
     {
         m_StateTrack.atLeastOneFileOpen = true;
         SetGUIToMatch(m_StateTrack);
-    }
-
-    void LUAEditorMainWindow::luaClassFilterTextChanged(const QString& newPattern)
-    {
-        m_ClassReferenceFilter->SetFilter(newPattern);
-
-        if (newPattern.isEmpty())
-        {
-            m_gui->classReferenceTreeView->collapseAll();
-        }
-        else
-        {
-            m_gui->classReferenceTreeView->expandAll();
-        }
     }
 
     void LUAEditorMainWindow::OnConnectedToTarget()

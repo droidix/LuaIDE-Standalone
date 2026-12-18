@@ -16,10 +16,6 @@ set(FILES
     Source/Editor/LuaEditor.cpp
     Source/LUA/BreakpointPanel.cpp
     Source/LUA/BreakpointPanel.hxx
-    Source/LUA/ClassReferenceFilter.cpp
-    Source/LUA/ClassReferenceFilter.hxx
-    Source/LUA/ClassReferencePanel.cpp
-    Source/LUA/ClassReferencePanel.hxx
     Source/LUA/DebugAttachmentButton.cpp
     Source/LUA/DebugAttachmentButton.hxx
     Source/LUA/LUABreakpointTrackerMessages.cpp

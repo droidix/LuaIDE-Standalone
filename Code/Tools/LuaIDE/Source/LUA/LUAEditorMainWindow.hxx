@@ -34,7 +34,6 @@ class QAction;
 class QToolbar;
 class QDockWidget;
 class QSettings;
-class QStandardItemModel;
 
 namespace Ui
 {
@@ -52,8 +51,6 @@ namespace LUA
 {
     class TargetContextButtonAction;
 }
-class ClassReferenceFilterModel;
-
 
 namespace LUAEditor
 {
@@ -81,7 +78,7 @@ namespace LUAEditor
         Q_OBJECT;
     public:
         AZ_CLASS_ALLOCATOR(LUAEditorMainWindow,AZ::SystemAllocator,0);
-        LUAEditorMainWindow(QStandardItemModel* dataModel, bool connectedState, QWidget* parent = nullptr, Qt::WindowFlags flags = Qt::WindowFlags());
+        explicit LUAEditorMainWindow(bool connectedState, QWidget* parent = nullptr, Qt::WindowFlags flags = Qt::WindowFlags());
         virtual ~LUAEditorMainWindow();
 
         bool OnGetPermissionToShutDown();
@@ -99,9 +96,6 @@ namespace LUAEditor
         int m_SkinChoice;
         AzFramework::RemoteToolsEndpointStatusEvent::Handler m_remoteToolsEndpointJoinedHandler;
         AzFramework::RemoteToolsEndpointStatusEvent::Handler m_remoteToolsEndpointLeftHandler;
-
-    Q_SIGNALS:
-        void OnReferenceDataChanged();
 
         //////////////////////////////////////////////////////////////////////////
         // Qt Slots
@@ -153,7 +147,6 @@ namespace LUAEditor
         void OnViewMenuStack();
         void OnViewMenuLocals();
         void OnViewMenuWatch();
-        void OnViewMenuReference();
         void OnViewMenuFind1();
         void OnViewMenuFind2();
         void OnViewMenuFind3();
@@ -180,11 +173,6 @@ namespace LUAEditor
 
         //source control
         void OnSourceControlMenuCheckOut();
-
-        //tools menu
-
-        // panels
-        void luaClassFilterTextChanged( const QString& );
 
         //find
         void OnFindResultClicked(FindResultsBlockInfo result);
@@ -236,7 +224,6 @@ namespace LUAEditor
         void OnOpenStackView();
         void OnOpenLocalsView();
         void OnOpenFindView(int watchIndex); //this is not the page index this is the watch window index
-        void OnOpenReferenceView();
 
         void MoveProgramCursor(const AZStd::string& assetId, int lineNumber);
         void MoveEditCursor(const AZStd::string& assetId, int lineNumber, bool withSelection = false);
@@ -352,10 +339,6 @@ namespace LUAEditor
         void SetDebugControlsToAtBreak();
         void SetEditContolsToNoFilesOpen();
         void SetEditContolsToAtLeastOneFileOpen();
-
-        //////////////////////////////////////////////////////////////////////////
-        // LUA class reference panel support
-        ClassReferenceFilterModel *m_ClassReferenceFilter;
 
         //////////////////////////////////////////////////////////////////////////
         // Internal state tracking to consolidate button/GUI handling

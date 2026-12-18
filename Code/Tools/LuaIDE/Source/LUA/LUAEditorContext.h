@@ -19,8 +19,6 @@
 #include "LUAStackTrackerMessages.h"
 #include "LUATargetContextTrackerMessages.h"
 #include "LUAWatchesDebuggerMessages.h"
-#include "LUAEditorContextMessages.h"
-#include "ClassReferencePanel.hxx"
 #include "LUAEditorMainWindow.hxx"
 #include "LUAEditorStyleMessages.h"
 #include <AzToolsFramework/SourceControl/SourceControlAPI.h>
@@ -28,7 +26,6 @@
 #include <AzCore/Component/TickBus.h>
 #include <AzFramework/Network/IRemoteTools.h>
 #include <AzCore/Script/ScriptTimePoint.h>
-#include <QStandardItem>
 
 #pragma once
 
@@ -42,7 +39,6 @@ namespace AZ
 
 namespace LUAEditor
 {
-    class ReferenceItem;
     class BreakpointSavedState;
 
     //////////////////////////////////////////////////////////////////////////
@@ -151,9 +147,6 @@ namespace LUAEditor
         void OnBreakpointAdded(const AZStd::string& assetIdString, int lineNumber) override;
         void OnBreakpointRemoved(const AZStd::string& assetIdString, int lineNumber) override;
         void OnReceivedAvailableContexts(const AZStd::vector<AZStd::string>& contexts) override;
-        void OnReceivedRegisteredClasses(const AzFramework::ScriptUserClassList& classes) override;
-        void OnReceivedRegisteredEBuses(const AzFramework::ScriptUserEBusList& ebuses) override;
-        void OnReceivedRegisteredGlobals(const AzFramework::ScriptUserMethodList& methods, const AzFramework::ScriptUserPropertyList& properties) override;
         void OnReceivedLocalVariables(const AZStd::vector<AZStd::string>& vars) override;
         void OnReceivedCallstack(const AZStd::vector<AZStd::string>& callstack) override;
         void OnReceivedValueState(const AZ::ScriptContextDebug::DebugValue& value) override;
@@ -211,27 +204,8 @@ namespace LUAEditor
         const HighlightedWords::LUAKeywordsType* GetLUAKeywords()  override { return &m_LUAKeywords; }
         const HighlightedWords::LUAKeywordsType* GetLUALibraryFunctions()  override { return &m_LUALibraryFunctions; }
 
-        // internal data structure for the LUA debugger class/member/property reference panel
-        // this is what we serialize and work with
-        struct ContextReference
-        {
-            struct
-            {
-                AzFramework::ScriptUserMethodList m_methods;
-                AzFramework::ScriptUserPropertyList m_properties;
-            } m_globals;
-
-            AzFramework::ScriptUserClassList m_classes;
-            AzFramework::ScriptUserEBusList m_buses;
-        };
-        // map of context -> reference info
-        AZStd::unordered_map<AZStd::string, ContextReference> m_reference;
-
-        void UpdateReferenceWindow();
         void ResetTargetContexts();
 
-        // this bridges to the QT data model built from our internal data handling format
-        QStandardItemModel* m_referenceModel;
     protected:
         static void Reflect(AZ::ReflectContext* reflection);
 
@@ -315,21 +289,6 @@ namespace LUAEditor
 
         AzFramework::RemoteToolsEndpointConnectedEvent::Handler m_connectedEventHandler;
         AzFramework::RemoteToolsEndpointChangedEvent::Handler m_changedEventHandler;
-    };
-
-    class ReferenceItem
-        : public QStandardItem
-    {
-    public:
-        AZ_CLASS_ALLOCATOR(ReferenceItem, AZ::SystemAllocator);
-
-        ReferenceItem(const QIcon& icon, const QString& text, size_t id);
-        ReferenceItem(const QString& text, size_t id);
-        ~ReferenceItem() {}
-
-        size_t GetTypeID() {return m_Id; }
-    protected:
-        size_t m_Id;
     };
 
     ////////////////////////////////////////////////////////////////////////////
