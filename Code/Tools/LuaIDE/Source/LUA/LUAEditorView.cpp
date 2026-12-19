@@ -130,6 +130,7 @@ namespace LUAEditor
         setAcceptDrops(true);
 
         m_gui->m_luaTextEdit->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+        m_gui->m_luaTextEdit->setCursorWidth(AZStd::max(2, m_gui->m_luaTextEdit->cursorWidth()));
 
         m_gui->m_breakpoints->SetTextEdit(m_gui->m_luaTextEdit);
         m_gui->m_folding->SetTextEdit(m_gui->m_luaTextEdit);
@@ -224,13 +225,13 @@ namespace LUAEditor
                                .arg(colors->GetTextSelectedColor().name())
                                .arg(colors->GetTextSelectedBackgroundColor().name());
 
-        // The application style sets a family and size on QPlainTextEdit.
-        // Keep the editor's preference in effect when Qt repolishes it.
+        // Override the application font and text color when Qt repolishes the editor.
+        // Qt uses the widget's text color for the caret, independent of syntax highlighting.
         const QFont& font = colors->GetFont();
         QString family = font.family();
         family.replace("\\", "\\\\").replace("\"", "\\\"");
-        styleSheet += QStringLiteral("QPlainTextEdit { font-size: %1pt; font-family: \"%2\"; }")
-            .arg(font.pointSize()).arg(family);
+        styleSheet += QStringLiteral("QPlainTextEdit { color: %1; font-size: %2pt; font-family: \"%3\"; }")
+            .arg(colors->GetTextColor().name()).arg(font.pointSize()).arg(family);
         m_gui->m_luaTextEdit->setStyleSheet(styleSheet);
 
         styleSheet = QString(R"(LUAEditor--FoldingWidget:enabled { 

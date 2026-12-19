@@ -6,6 +6,7 @@
 #include <Source/LUA/LUAEditorFindResults.hxx>
 #include <Source/LUA/LUAEditorMainWindow.hxx>
 #include <Source/LUA/LUAEditorPlainTextEdit.hxx>
+#include <Source/LUA/LUAEditorStyleMessages.h>
 
 #include <Source/LUA/LUAEditorSettingsDialog.hxx>
 #include <Source/LUA/DebugAttachmentButton.hxx>
@@ -293,6 +294,14 @@ namespace
         if (!editor->hasFocus())
         {
             fail("Debug menu took keyboard focus from the editor");
+        }
+        if (editor->palette().text().color().rgb() != SyntaxStyleSettings{}.GetTextColor().rgb())
+        {
+            fail("text caret does not use the Lua editor's default text color");
+        }
+        if (editor->cursorRect().width() < 2)
+        {
+            fail("text caret is narrower than two logical pixels");
         }
         auto* doc = editor->document();
         auto* whitespace = checkWhitespace(window, false);
