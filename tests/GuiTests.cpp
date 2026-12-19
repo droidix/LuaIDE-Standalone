@@ -28,6 +28,7 @@
 #include <QTableWidget>
 #include <QTreeView>
 #include <QTextBlock>
+#include <QTextOption>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
@@ -133,6 +134,27 @@ namespace
         checkCommand("actionDebugTarget", true);
         checkCommand("actionDebugContext", connected);
         checkCommand("actionDebugAttachment", connected);
+    }
+
+    QAction* checkWhitespace(LUAEditor::LUAEditorMainWindow* window, bool visible)
+    {
+        auto* menu = window->findChild<QMenu*>("menuView");
+        auto* action = window->findChild<QAction*>("actionShowWhitespace");
+        if (!menu || !action || !menu->actions().contains(action) || !action->isCheckable() ||
+            action->isChecked() != visible)
+        {
+            fail("View > Show Whitespace is missing or has the wrong check state");
+        }
+        for (auto* view : window->GetAllViews())
+        {
+            auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+            if (!editor || editor->document()->defaultTextOption().flags().testFlag(QTextOption::ShowTabsAndSpaces) != visible ||
+                view->IsModified())
+            {
+                fail("whitespace display is out of sync or marked a clean tab as modified");
+            }
+        }
+        return action;
     }
 
     void verifyOpenDialog(LUAEditor::LUAEditorMainWindow* window)
@@ -273,6 +295,13 @@ namespace
             fail("Debug menu took keyboard focus from the editor");
         }
         auto* doc = editor->document();
+        auto* whitespace = checkWhitespace(window, false);
+        whitespace->trigger();
+        checkWhitespace(window, true);
+        if (editor->toPlainText() != source || doc->isUndoAvailable())
+        {
+            fail("showing whitespace changed the text or added an undo step");
+        }
         if (doc->findBlockByNumber(1).layout()->formats().size() < 2)
         {
             fail("syntax highlighting missing");
@@ -419,6 +448,9 @@ namespace
         {
             fail("multiple documents or focus failed");
         }
+        checkWhitespace(window, true);
+        whitespace->trigger();
+        checkWhitespace(window, false);
         // Both tabs have one matching line. Results use the full document
         // path and must still navigate correctly if its tab was closed.
         window->OnEditMenuFind();
@@ -638,6 +670,7 @@ namespace
         };
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "persistence")
         {
+            checkWhitespace(window, false)->trigger();
             window->OnSettings();
             auto* preferences = window->findChild<LUAEditor::LUAEditorSettingsDialog*>();
             auto fields = preferences->findChildren<QLineEdit*>();
@@ -663,12 +696,14 @@ namespace
                 fail("cancel did not restore the saved font");
             }
             preferences->findChild<QPushButton*>("cancelButton")->click();
+            checkWhitespace(window, true);
             toggle(8);
             configure({}, R"("saved argument")", "working dir");
             return;
         }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "restored")
         {
+            checkWhitespace(window, true);
             auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
             if (editor->document()->defaultFont().family() != "Monaco" || view->IsModified())
             {

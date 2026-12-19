@@ -131,6 +131,7 @@ namespace LUAEditor
 
         void SetAutoCompletionEnabled(bool enabled) { m_AutoCompletionEnabled = enabled; }
         bool IsAutoCompletionEnabled() const { return m_AutoCompletionEnabled; }
+        void SetShowWhitespace(bool visible);
 
         QString GetText();
 

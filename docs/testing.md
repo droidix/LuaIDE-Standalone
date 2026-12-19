@@ -16,6 +16,8 @@ The default is Qt offscreen for the GUI tests. The second command using CTest op
 
 The editor and debugger tests open and dismiss **Debug** twice, first in an idle editor and later at a breakpoint. On Cocoa, [NativeMenu.mm](../tests/NativeMenu.mm) opens the actual AppKit menu to exercise the native menu delegate. The tests check editor focus, command availability and detaching from the paused script through the menu.
 
+The editor test checks that **View → Show Whitespace** starts off, updates existing and newly opened tabs, and leaves the text and undo history intact. The persistence test checks that the menu and document agree after a restart.
+
 ### Executed on Apple Silicon
 
 | CTest | Checked behavior |

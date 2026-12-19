@@ -89,6 +89,7 @@
 					<string>&amp;View</string>
 				</property>
 				<addaction name="actionResetZoom"/>
+				<addaction name="actionShowWhitespace"/>
 			</widget>
 			<widget class="QMenu" name="menuDebug">
 				<property name="title">
@@ -1266,6 +1267,14 @@
 			</property>
 			<property name="shortcut">
 				<string>Ctrl+0</string>
+			</property>
+		</action>
+		<action name="actionShowWhitespace">
+			<property name="checkable">
+				<bool>true</bool>
+			</property>
+			<property name="text">
+				<string>Show Whitespace</string>
 			</property>
 		</action>
 		<action name="actionUnfoldAll">

@@ -136,11 +136,6 @@ namespace LUAEditor
 
         m_Highlighter = aznew LUASyntaxHighlighter(m_gui->m_luaTextEdit->document());
 
-        QTextDocument* doc = m_gui->m_luaTextEdit->document();
-        QTextOption option = doc->defaultTextOption();
-        option.setFlags(option.flags() | QTextOption::ShowTabsAndSpaces);
-        doc->setDefaultTextOption(option);
-
         connect(m_gui->m_luaTextEdit, &LUAEditorPlainTextEdit::modificationChanged, this, &LUAViewWidget::modificationChanged);
         connect(m_gui->m_luaTextEdit, &LUAEditorPlainTextEdit::cursorPositionChanged, this, &LUAViewWidget::UpdateBraceHighlight);
         connect(m_gui->m_luaTextEdit, &LUAEditorPlainTextEdit::Scrolled, m_gui->m_folding, static_cast<void(FoldingWidget::*)()>(&FoldingWidget::update));
@@ -1178,6 +1173,14 @@ namespace LUAEditor
     void LUAViewWidget::UnfoldAll()
     {
         m_gui->m_folding->UnfoldAll();
+    }
+
+    void LUAViewWidget::SetShowWhitespace(bool visible)
+    {
+        auto* document = m_gui->m_luaTextEdit->document();
+        QTextOption option = document->defaultTextOption();
+        option.setFlags(option.flags().setFlag(QTextOption::ShowTabsAndSpaces, visible));
+        document->setDefaultTextOption(option);
     }
 
     void LUAViewWidget::UpdateFont()

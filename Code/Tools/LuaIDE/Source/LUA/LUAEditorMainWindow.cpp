@@ -268,6 +268,12 @@ namespace LUAEditor
 
         connect(m_gui->actionAutocomplete, SIGNAL(triggered(bool)), this, SLOT(OnAutocompleteChanged(bool)));
 
+        m_gui->actionShowWhitespace->setChecked(QSettings().value("editor/showWhitespace", false).toBool());
+        connect(m_gui->actionShowWhitespace, &QAction::toggled, this, [](bool visible)
+        {
+            QSettings().setValue("editor/showWhitespace", visible);
+        });
+
         auto newState = AZ::UserSettings::CreateFind<LUAEditorMainWindowSavedState>(AZ_CRC_CE("LUA EDITOR MAIN WINDOW STATE"), AZ::UserSettings::CT_LOCAL);
         m_gui->actionAutoReloadUnmodifiedFiles->setChecked(newState->m_bAutoReloadUnmodifiedFiles);
 
@@ -546,6 +552,8 @@ namespace LUAEditor
 
         LUAViewWidget* luaViewWidget = aznew LUAViewWidget();
         luaViewWidget->SetLuaDockWidget(luaDockWidget);
+        luaViewWidget->SetShowWhitespace(m_gui->actionShowWhitespace->isChecked());
+        connect(m_gui->actionShowWhitespace, &QAction::toggled, luaViewWidget, &LUAViewWidget::SetShowWhitespace);
         luaDockWidget->setObjectName(QString::fromUtf8(docInfo.m_displayName.c_str()));
 
         luaViewWidget->setObjectName(QString::fromUtf8(docInfo.m_displayName.c_str()));
