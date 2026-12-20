@@ -8,7 +8,10 @@
 
 #include "StandaloneToolsApplication.h"
 
+#include <AzCore/Asset/AssetManagerComponent.h>
+#include <AzCore/IO/Streamer/StreamerComponent.h>
 #include <AzCore/Jobs/JobManagerComponent.h>
+#include <AzCore/Task/TaskGraphSystemComponent.h>
 #include <AzCore/UserSettings/UserSettingsComponent.h>
 #include <AzCore/std/containers/array.h>
 #include <AzFramework/API/ApplicationAPI.h>
@@ -44,8 +47,6 @@ namespace StandaloneTools
         RegisterComponentDescriptor(RemoteTools::RemoteToolsSystemComponent::CreateDescriptor());
 
         RegisterComponentDescriptor(AZ::UserSettingsComponent::CreateDescriptor());
-
-        RegisterComponentDescriptor(AZ::JobManagerComponent::CreateDescriptor());
     }
 
     void BaseApplication::CreateSystemComponents()
@@ -58,7 +59,14 @@ namespace StandaloneTools
 
     void BaseApplication::CreateApplicationComponents()
     {
-        EnsureComponentCreated(AZ::JobManagerComponent::RTTI_Type());
+        // Older profiles restore the asset manager, which requires both streaming
+        // and jobs. Retire all three before the application entity activates.
+        EnsureComponentRemoved(AZ::AssetManagerComponent::RTTI_Type());
+        EnsureComponentRemoved(AZ::StreamerComponent::RTTI_Type());
+        EnsureComponentRemoved(AZ::JobManagerComponent::RTTI_Type());
+        // AzCore already supplies the task graph on the system entity.
+        EnsureComponentRemoved(AZ::TaskGraphSystemComponent::RTTI_Type());
+
         EnsureComponentCreated(LegacyFramework::IPCComponent::RTTI_Type());
 
         // Check for user settings components already added (added by the app descriptor

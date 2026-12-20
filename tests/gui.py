@@ -7,10 +7,15 @@ import socket
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
+
+
+def application_profile(home):
+    return Path(home) / 'Library/Application Support/LuaIDE' / (Path(sys.argv[1]).name + '_app.xml')
 
 
 def launch(env, cwd, *paths):
-    with subprocess.Popen([sys.argv[1], *paths, '--forcestart'], env=env, cwd=cwd,
+    with subprocess.Popen([sys.argv[1], *paths], env=env, cwd=cwd,
                           start_new_session=True) as process:
         try:
             if process.wait(timeout=60):
@@ -21,6 +26,9 @@ def launch(env, cwd, *paths):
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+    # A secondary instance can exit successfully without ever running the GUI checks.
+    if not application_profile(env['HOME']).is_file():
+        sys.exit('LuaIDE exited without creating its application profile')
 
 
 with tempfile.TemporaryDirectory(prefix='LuaIDE GUI ') as folder:
@@ -43,7 +51,7 @@ local marker <close> = assert(io.open('marker'))
 print(marker:read('a'), ...)
 io.stderr:write('stderr from Lua')
 """)
-    env = dict(os.environ, HOME=folder, CFFIXED_USER_HOME=folder, LUAIDE_TEST_SCRIPT=str(fixture))
+    env = dict(os.environ, HOME=folder, CFFIXED_USER_HOME=folder, TMPDIR=folder + '/', LUAIDE_TEST_SCRIPT=str(fixture))
     env.setdefault('QT_QPA_PLATFORM', 'offscreen')
     env['LUAIDE_TEST_MODE'] = sys.argv[2] if len(sys.argv) > 2 else 'editor'
     if env['LUAIDE_TEST_MODE'] == 'busy':
@@ -78,7 +86,26 @@ io.stderr:write('stderr from Lua')
     folders = [fixture.parent / 'scripts'] if env['LUAIDE_TEST_MODE'] == 'editor' else []
     launch(env, fixture.parent, *folders, fixture)
     if env['LUAIDE_TEST_MODE'] == 'persistence':
+        # Older profiles serialized the entire application entity, including
+        # engine services that the standalone editor no longer creates.
+        profile = application_profile(folder)
+        entity = ET.parse(profile)
+        components = entity.find(".//Class[@field='Components']")
+        legacy = {
+            'AssetManagerComponent': '{D5A73BCC-0098-4D1E-8FE4-C86101E374AC}',
+            'StreamerComponent': '{DA47D715-2710-49E2-BC94-EF81C311D89C}',
+            'AZ::TaskGraphSystemComponent': '{5D56B829-1FEB-43D5-A0BD-E33C0497EFE2}',
+            'AZ::JobManagerComponent': '{CAE3A025-FAC9-4537-B39E-0A800A2326DF}',
+            'LocalFileSCComponent': '{5AE6565F-046D-42F4-8E95-77C163A98420}',
+        }
+        for name, type_id in legacy.items():
+            ET.SubElement(components, 'Class', name=name, field='element', type=type_id,
+                          version='0' if name == 'LocalFileSCComponent' else '1')
+        entity.write(profile, encoding='utf-8')
         launch(dict(env, LUAIDE_TEST_MODE='restored'), fixture.parent, fixture)
+        saved = {item.get('type') for item in ET.parse(profile).find(".//Class[@field='Components']")}
+        if saved.intersection(legacy.values()):
+            raise AssertionError('Obsolete services persisted after upgrade')
     if env['LUAIDE_TEST_MODE'] == 'busy':
         with listener:
             try:

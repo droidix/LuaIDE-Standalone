@@ -52,7 +52,6 @@
         <file alias="control_play_editor">control_in_editor.png</file>
         <file alias="document_save_all">document-save-all.png</file>
         <file alias="control_play">control.png</file>
-        <file alias="edit_checkout">arrow-step-out.png</file>
         <file alias="edit_copy">edit-copy-4.png</file>
         <file alias="edit_cut">edit-cut-4.png</file>
         <file alias="edit_find">edit-find-4.png</file>

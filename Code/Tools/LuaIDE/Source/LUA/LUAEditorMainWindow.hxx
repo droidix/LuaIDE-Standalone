@@ -31,7 +31,6 @@
 
 class QMenu;
 class QAction;
-class QToolbar;
 class QDockWidget;
 class QSettings;
 
@@ -171,9 +170,6 @@ namespace LUAEditor
         void OnDebugStepIn();
         void OnDebugStepOut();
 
-        //source control
-        void OnSourceControlMenuCheckOut();
-
         //find
         void OnFindResultClicked(FindResultsBlockInfo result);
 
@@ -210,7 +206,6 @@ namespace LUAEditor
         void OpenFile(const QString& path);
 
         void ResetSearchClicks();
-        bool NeedsCheckout();
 
         //////////////////////////////////////////////////////////////////////////
         //ClientInterface Messages
@@ -235,7 +230,6 @@ namespace LUAEditor
         virtual void OnCloseView(const AZStd::string& assetId);
         void OnFocusInEvent(const AZStd::string& assetId) override;
         void OnFocusOutEvent(const AZStd::string& assetId) override;
-        void OnRequestCheckOut(const AZStd::string& assetId) override;
         void OnConnectedToTarget() override;
         void OnDisconnectedFromTarget() override;
         void OnConnectedToDebugger() override;
@@ -312,7 +306,6 @@ namespace LUAEditor
         AZStd::string m_lastFocusedAssetId;
         QAction *actionTabForwards;
         QAction *actionTabBackwards;
-        QLabel *m_ptrPerforceStatusWidget;
 
         // support for windows-ish Ctrl+Tab cycling through documents via the above Tab actions
         typedef AZStd::list<AZStd::string> TrackedLUACtrlTabOrder;
@@ -388,27 +381,6 @@ namespace LUAEditor
         LUAViewWidget* GetCurrentView();
         AZStd::vector<LUAViewWidget*> GetAllViews();
         bool HasAtLeastOneFileOpen() const;
-    };
-
-    class LUAEditorMainWindowLayout : public QLayout
-    {
-        Q_OBJECT;
-    public:
-        AZ_CLASS_ALLOCATOR(LUAEditorMainWindowLayout, AZ::SystemAllocator);
-        LUAEditorMainWindowLayout(QWidget *pParent);
-        virtual ~LUAEditorMainWindowLayout();
-        virtual void addItem(QLayoutItem *);
-        virtual QLayoutItem *itemAt(int index) const ;
-        virtual QLayoutItem *takeAt(int index) ;
-        virtual int count() const;
-        virtual void setGeometry ( const QRect & r );
-        virtual QSize sizeHint() const;
-        virtual QSize minimumSize() const;
-
-        // this layout can only have two children:
-
-        AZStd::vector<QLayoutItem *> children;
-        virtual Qt::Orientations expandingDirections() const;
     };
 
     class LUAEditorMainWindowSavedState : public AzToolsFramework::MainWindowSavedState

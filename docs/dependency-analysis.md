@@ -38,7 +38,7 @@ The upstream [LuaIDE CMake entry](https://github.com/o3de/o3de/blob/3a8c16637ba3
 | AZ::AzFramework | Five translation units supply LocalFileIO, the Unix-like implementation, script agent bus, reflection and remote debug agent. Retain associated interfaces, traits and header-only helpers. |
 | AZ::AzNetworking | Retain the transport, packet, connection, serializer and framework machinery. Both endpoints use plain TCP on IPv4 loopback. The Mac build uses the upstream no-OpenSSL branch. |
 | AZ::AzQtComponents | Keep the library, Mac platform code, styles, icons, fonts and controls. Exclude demos, gallery and tests. Two style files referenced by resources.qrc live in Code/Editor/Style. |
-| AZ::AzToolsFramework | Use legacy application, IPC and UI, UICore, logging, source control API, local file provider, target selector and reflected preference editor. Limit property registration to the handlers actually used. Exclude the entity inspector, document property editor bridge and asset browser. |
+| AZ::AzToolsFramework | Use legacy application, IPC and UI, UICore, logging, target selector and reflected preference editor. Limit property registration to the handlers actually used. Exclude the entity inspector, document property editor bridge and asset browser. |
 | LuaTools Gem variant | Only RemoteTools contributes a required service. Its system component and join thread link statically. The GUI registers the agent descriptor for message reflection. Only the debug runner activates the agent. |
 | Optional tools | Omit ToolsCrashHandler, Project Manager, Asset Processor, asset catalog/database, Perforce, Gem discovery, engine Python bootstrap and external project registration. Filesystem paths, LocalFileIO and QFileSystemModel cover document access. |
 
@@ -54,14 +54,14 @@ No rendering, physics, game simulation, animation, audio or terrain implementati
 | AzFramework | 38 | 5 | 5 | 3 |
 | AzNetworking | 154 | 40 | 33 | 33 |
 | AzQtComponents | 666 | 117 | 110 | 0 |
-| AzToolsFramework | 166 | 29 | 29 | 0 |
+| AzToolsFramework | 163 | 28 | 28 | 0 |
 | RemoteTools | 5 | 2 | 3 | 3 |
 | LuaIDE | 73 | 25 | direct objects | 0 |
 | Code/3rdParty | 20 | 1 | 1 CityHash | 1 CityHash |
 | Code/Editor styles | 2 | 0 | embedded | 0 |
 | Licenses and AzAutoGen | 4 | 0 | 0 | 0 |
 
-The external Lua archive contributes one onelua object to each executable, and mimalloc contributes 31 members to each. RapidXML and RapidJSON are headers. Of the 2,348 imported paths, 511 compile directly, 1,024 are included, 483 supply resources, 16 feed Qt generators, 8 feed packet generation, 13 are build manifests, 16 are attribution, 136 relate to other platforms or tooling, and 141 were unobserved. The latter include many public AzCore headers. See [dependency reduction](dependency-reduction.md) for the criteria used to retain these.
+The external Lua archive contributes one onelua object to each executable, and mimalloc contributes 31 members to each. RapidXML and RapidJSON are headers. Of the 2,345 imported paths, 510 compile directly, 1,022 are included, 483 supply resources, 16 feed Qt generators, 8 feed packet generation, 13 are build manifests, 16 are attribution, 136 relate to other platforms or tooling, and 141 were unobserved. The latter include many public AzCore headers. See [dependency reduction](dependency-reduction.md) for the criteria used to retain these.
 
 For the full per-translation-unit dependency lists run the following in the [build environment](building.md).
 

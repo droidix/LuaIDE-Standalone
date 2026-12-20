@@ -49,7 +49,6 @@ int main(int argc, char* argv[])
         desc.m_applicationModule = nullptr;
         desc.m_enableProjectManager = false;
         desc.m_shouldRunAssetProcessor = false;
-        desc.m_enablePerforce = false;
 
 #if defined(EXTERNAL_CRASH_REPORTING)
         CrashHandler::ToolsCrashHandler::InitCrashHandler("LuaEditor", {});

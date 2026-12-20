@@ -15,6 +15,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDropEvent>
@@ -37,6 +38,7 @@
 #include <QFileSystemModel>
 #include <QTest>
 #include <QTimer>
+#include <QToolBar>
 #include <QWidgetAction>
 #include <algorithm>
 
@@ -158,6 +160,19 @@ namespace
         return action;
     }
 
+    void chooseFile(QFileDialog* dialog, const QString& path)
+    {
+        const QFileInfo file(path);
+        dialog->setDirectory(file.absolutePath());
+        auto* fileName = dialog->findChild<QLineEdit*>("fileNameEdit");
+        if (!fileName)
+        {
+            fail("file dialog filename field missing");
+        }
+        fileName->setText(file.fileName());
+        static_cast<QDialog*>(dialog)->accept();
+    }
+
     void verifyOpenDialog(LUAEditor::LUAEditorMainWindow* window)
     {
         const auto recent = qEnvironmentVariable("LUAIDE_TEST_RECENT");
@@ -192,15 +207,7 @@ namespace
                 dialog->reject();
                 return;
             }
-            const QFileInfo file(script);
-            dialog->setDirectory(file.absolutePath());
-            auto* fileName = dialog->findChild<QLineEdit*>("fileNameEdit");
-            if (!fileName)
-            {
-                fail("Open Lua Script filename field missing");
-            }
-            fileName->setText(file.fileName());
-            static_cast<QDialog*>(dialog)->accept();
+            chooseFile(dialog, script);
         });
         window->OnFileMenuOpen();
         if (!script.isEmpty() && !QTest::qWaitFor([&] {
@@ -209,6 +216,104 @@ namespace
         }, 2000))
         {
             fail("File > Open did not open the selected script");
+        }
+    }
+
+    void verifyReadOnlySaveAs(LUAEditor::LUAEditorMainWindow* window, const QString& path)
+    {
+        auto* view = window->GetCurrentView();
+        auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+        auto* save = window->findChild<QAction*>("actionSave");
+        auto changePermissions = [&](QFileDevice::Permissions permissions) {
+            if (!QFile::setPermissions(path, permissions))
+            {
+                fail("cannot change fixture permissions");
+            }
+            LegacyFramework::CoreMessageBus::Broadcast(&LegacyFramework::CoreMessageBus::Events::ApplicationActivated);
+        };
+
+        const QByteArray original = editor->toPlainText().toUtf8();
+        changePermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        if (view->IsReadOnly() || !save->isEnabled() || view->IsModified())
+        {
+            fail("returning to the IDE did not refresh local file permissions");
+        }
+        editor->moveCursor(QTextCursor::Start);
+        QTest::keyClicks(editor, "-- unsaved ");
+        changePermissions(QFileDevice::ReadOwner);
+        if (!view->IsReadOnly() || save->isEnabled() || !view->IsModified())
+        {
+            fail("read-only transition lost unsaved edits");
+        }
+
+        QTimer cancelSave;
+        QObject::connect(&cancelSave, &QTimer::timeout, window, [&] {
+            auto* dialog = window->findChild<QDialog*>("SaveChangesDialog");
+            if (dialog && dialog->isVisible())
+            {
+                cancelSave.stop();
+                dialog->findChild<QPushButton*>("CancelButton")->click();
+            }
+        });
+        cancelSave.start(10);
+        const bool closed = view->luaDockWidget()->close();
+        if (cancelSave.isActive())
+        {
+            fail("closing a modified read-only file skipped the save prompt");
+        }
+        if (closed || window->GetCurrentView() != view || !view->luaDockWidget()->isVisible() || !view->IsModified())
+        {
+            fail("Cancel did not keep the modified read-only tab open");
+        }
+
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        QFile copy(QFileInfo(path).absolutePath() + "/editable.lua");
+        QTimer::singleShot(0, window, [&] {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            if (!dialog || dialog->acceptMode() != QFileDialog::AcceptSave)
+            {
+                fail("Save As dialog missing for read-only script");
+            }
+            chooseFile(dialog, copy.fileName());
+        });
+        window->findChild<QAction*>("actionSaveAs")->trigger();
+        QFile source(path);
+        if (!QTest::qWaitFor([&] {
+            auto* current = window->GetCurrentView();
+            return current && QString::fromUtf8(current->m_Info.m_assetId.c_str()) == copy.fileName() &&
+                !current->IsReadOnly() && save->isEnabled();
+        }, 2000))
+        {
+            fail("Save As did not activate the editable copy");
+        }
+        if (!copy.open(QFile::ReadOnly) || copy.readAll() != "-- unsaved " + original)
+        {
+            fail("Save As did not preserve edits in the copy");
+        }
+        if (!source.open(QFile::ReadOnly) || source.readAll() != original || QFileInfo(path).isWritable())
+        {
+            fail("Save As changed the original script or its permissions");
+        }
+
+        // A local change on disk should still honor Auto Reload Unmodified Files.
+        auto* reload = window->findChild<QAction*>("actionAutoReloadUnmodifiedFiles");
+        if (!reload->isChecked())
+        {
+            reload->trigger();
+        }
+        copy.close();
+        const QByteArray external = "-- changed on disk\n";
+        if (!copy.open(QFile::WriteOnly) || copy.write(external) != external.size() || !copy.flush() ||
+            !copy.setFileTime(QDateTime::currentDateTime().addSecs(-60), QFileDevice::FileModificationTime))
+        {
+            fail("unable to update the copy on disk");
+        }
+        copy.close();
+        LegacyFramework::CoreMessageBus::Broadcast(&LegacyFramework::CoreMessageBus::Events::ApplicationActivated);
+        auto* current = window->GetCurrentView();
+        if (!QTest::qWaitFor([&] { return current->GetText().toUtf8() == external; }, 2000) || current->IsModified())
+        {
+            fail("auto reload did not refresh the unmodified copy");
         }
     }
 
@@ -241,6 +346,11 @@ namespace
             std::ranges::any_of(viewMenu->actions(), [](const QAction* action) { return action->text() == "Classes Reference"; }))
         {
             fail("standalone editor still exposes the O3DE class reference");
+        }
+        if (window->findChild<QMenu*>("menuSource_Control") || window->findChild<QToolBar*>("sourceControlToolBar") ||
+            window->findChild<QAction*>("actionCheckOut") || QFile::exists(":/general/edit_checkout"))
+        {
+            fail("standalone editor still exposes file checkout controls");
         }
         if (!QFile::exists(":/general/hex_lua_icon") || !QFile::exists(":/styles/style_dark.qss"))
         {
@@ -407,9 +517,9 @@ namespace
         }
         preferences->findChild<QPushButton*>("cancelButton")->click();
         QString second = path + ".second.lua";
-        if (!QFile::copy(path, second))
+        if (!QFile::copy(path, second) || !QFile::setPermissions(second, QFileDevice::ReadOwner))
         {
-            fail("unable to copy fixture");
+            fail("unable to create read-only fixture");
         }
         auto* tree = window->findChild<QTreeView*>("m_assetBrowserTreeView");
         auto* model = tree ? qobject_cast<QFileSystemModel*>(tree->model()) : nullptr;
@@ -460,10 +570,45 @@ namespace
         checkWhitespace(window, true);
         whitespace->trigger();
         checkWhitespace(window, false);
+        auto* locked = window->GetCurrentView();
+        auto* lockedEditor = locked->findChild<LUAEditorPlainTextEdit*>();
+        auto* save = window->findChild<QAction*>("actionSave");
+        auto* saveAs = window->findChild<QAction*>("actionSaveAs");
+        if (!lockedEditor->isReadOnly() || !locked->luaDockWidget()->windowTitle().contains("Read only") ||
+            save->isEnabled() || !saveAs->isEnabled())
+        {
+            fail("read-only script has incorrect edit or save permissions");
+        }
+        const QString original = lockedEditor->toPlainText();
+        lockedEditor->selectAll();
+        QTest::keyClick(lockedEditor, Qt::Key_Tab);
+        QTest::keyClick(lockedEditor, Qt::Key_X);
+        window->OnCommentSelectedBlock();
+        window->OnEditMenuCut();
+        if (locked->IsModified() || lockedEditor->toPlainText() != original || QFileInfo(second).isWritable())
+        {
+            fail("editing a read-only script changed its text or permissions");
+        }
+        // Replace All must skip the locked tab and still update the writable one.
+        window->OnEditMenuReplaceInAllOpen();
+        auto* scope = window->findChild<QComboBox*>("searchWhereComboBox");
+        scope->setCurrentIndex(1);
+        find->setText("greeting");
+        replace->setText("welcome");
+        window->findChild<QPushButton*>("replaceAllButton")->click();
+        auto* cancel = find->window()->findChild<QPushButton*>("cancelButton");
+        if (!QTest::qWaitFor([&] { return !cancel->isEnabled(); }, 2000) ||
+            !editor->toPlainText().contains("welcome") || lockedEditor->toPlainText() != original ||
+            locked->IsModified() || QFileInfo(second).isWritable())
+        {
+            fail("Replace All did not respect read-only files");
+        }
+        editor->undo();
+        find->window()->hide();
+
         // Both tabs have one matching line. Results use the full document
         // path and must still navigate correctly if its tab was closed.
         window->OnEditMenuFind();
-        auto* scope = window->findChild<QComboBox*>("searchWhereComboBox");
         auto* search = window->findChild<QPushButton*>("findAllButton");
         auto* results = window->GetFindResultsWidget(0);
         auto* matches = results->Document();
@@ -508,6 +653,8 @@ namespace
         {
             fail("find result did not reopen the target at the match");
         }
+        verifyReadOnlySaveAs(window, expected);
+
         // Forward a relative file from a second real instance using the
         // original shared-memory IPC while the main event loop is active.
         QProcess sender;
@@ -523,7 +670,7 @@ namespace
             fprintf(stderr, "%s\n%s\n", sender.readAllStandardOutput().constData(), sender.readAllStandardError().constData());
             fail("opening a file from a second instance");
         }
-        fprintf(stderr, "Verified IPC, original editor, docks, file IO, highlighting, completion, folding, "
+        fprintf(stderr, "Verified IPC, original editor, docks, file IO, read-only handling, highlighting, completion, folding, "
             "breakpoints, indentation, undo, redo, find, replace, settings, folder opening and multiple documents\n");
         window->close();
     }

@@ -38,9 +38,6 @@ namespace LUAEditor
         virtual bool OnSaveDocumentAs(const AZStd::string& assetId, bool bCloseAfterSave) = 0;
         virtual void OnReloadDocument(const AZStd::string assetId) = 0;
 
-        virtual void DocumentCheckOutRequested(const AZStd::string& assetId) = 0;
-        virtual void RefreshAllDocumentPerforceStat() = 0;
-
         virtual void UpdateDocumentData(const AZStd::string& assetId, const char* dataPtr, const AZStd::size_t dataLength) = 0;
         virtual void GetDocumentData(const AZStd::string& assetId, const char** dataPtr, AZStd::size_t& dataLength) = 0;
 

@@ -7,7 +7,7 @@ The baseline is Open 3D Engine [3a8c16637ba348e570bcb53b113a2a0a16232ed4](https:
 | Record | Meaning |
 | --- | --- |
 | [upstream-commit.txt](upstream-commit.txt) | Full Git object name of the baseline |
-| [upstream-files.tsv](upstream-files.tsv) | Destination, original path, original Git blob ID and original content SHA-256 for each of 2,348 imports |
+| [upstream-files.tsv](upstream-files.tsv) | Destination, original path, original Git blob ID and original content SHA-256 for each of 2,345 imports |
 | [modified-upstream.tsv](modified-upstream.tsv) | Locally adapted paths with their **current** SHA-256 hashes |
 | [standalone-files.txt](standalone-files.txt) | New repository paths, including supporting license texts and these inventories |
 | [dependency-files.tsv](dependency-files.tsv) | Per-file build role, observed consumers and link-map evidence |
@@ -19,7 +19,7 @@ The layout preserves all upstream paths except `LICENSE.txt`, which became [LICE
 
 ## Local changes
 
-* The application, LegacyFramework and UI framework use local paths and settings, explicit component registration and filesystem documents. The local source control provider reports file status. The reflected property editor keeps the preference widgets and omits entity editing.
+* The application, LegacyFramework and UI framework use local paths and settings, explicit component registration and filesystem documents. The editor reads file permissions through LocalFileIO. The reflected property editor keeps the preference widgets and omits entity editing.
 * Editor changes are concentrated in the context, window, view and existing Qt controls. They cover folders, source identity, text encoding, saving, search results, tab focus, macOS shortcuts and font, library completions, the debugger and the runner actions.
 * The agent, ScriptContextDebug, RemoteTools and TCP changes handle startup ordering, loopback access, port ownership and shutdown, live inspection and ordinary desktop Lua files. [Debugger architecture](debugger-architecture.md) explains the protocol boundary.
 * The top-level build, dependencies and packet configuration, runner and process controller, scripts, examples and tests are maintained here. The packet generator itself is the upstream file. No extracted library source is downloaded at build time.

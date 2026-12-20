@@ -33,7 +33,6 @@ namespace LUAEditor
 
         virtual void OnFocusInEvent(const AZStd::string& assetId) = 0;
         virtual void OnFocusOutEvent(const AZStd::string& assetId) = 0;
-        virtual void OnRequestCheckOut(const AZStd::string& assetId) = 0;
         virtual void OnConnectedToTarget() = 0;
         virtual void OnDisconnectedFromTarget() = 0;
         virtual void OnConnectedToDebugger() = 0;

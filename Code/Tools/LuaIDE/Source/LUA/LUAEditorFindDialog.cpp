@@ -937,42 +937,16 @@ namespace LUAEditor
         {
             return;
         }
-        if (pLUAViewWidget->HasSelectedText())
+        if (pLUAViewWidget->HasSelectedText() && !pLUAViewWidget->IsReadOnly())
         {
-            if (pLUAViewWidget->m_Info.m_bSourceControl_BusyRequestingEdit ||
-                pLUAViewWidget->m_Info.m_bSourceControl_BusyGettingStats ||
-                pLUAViewWidget->m_Info.m_bSourceControl_Ready == false)
-            {
-                AZ::SystemTickBus::QueueFunction(&LUAEditorFindDialog::OnReplace, this);
-            }
-            else if (!pLUAViewWidget->m_Info.m_bSourceControl_CanWrite &&
-                     pLUAViewWidget->m_Info.m_bSourceControl_CanCheckOut)
-            {
-                // check it out for edit
-                Context_DocumentManagement::Bus::Broadcast(
-                    &Context_DocumentManagement::Bus::Events::DocumentCheckOutRequested, pLUAViewWidget->m_Info.m_assetId);
-                AZ::SystemTickBus::QueueFunction(&LUAEditorFindDialog::OnReplace, this);
-            }
-            else if (!pLUAViewWidget->m_Info.m_bSourceControl_CanWrite)
-            {
-                QMessageBox::warning(this, tr("Error!"), tr("Can not check out file for replace!"));
-            }
-            else
-            {
-                pLUAViewWidget->ReplaceSelectedText(m_gui->txtReplaceWith->text());
+            pLUAViewWidget->ReplaceSelectedText(m_gui->txtReplaceWith->text());
 
-                int startLine = 0;
-                int startIndex = 0;
-                pLUAViewWidget->GetCursorPosition(startLine, startIndex);
-                pLUAViewWidget->SetCursorPosition(startLine, startIndex + 1);
-
-                OnFindNext();
-            }
+            int startLine = 0;
+            int startIndex = 0;
+            pLUAViewWidget->GetCursorPosition(startLine, startIndex);
+            pLUAViewWidget->SetCursorPosition(startLine, startIndex + 1);
         }
-        else
-        {
-            OnFindNext();
-        }
+        OnFindNext();
     }
 
     void LUAEditorFindDialog::ReplaceInFilesSetUp()
@@ -1215,77 +1189,35 @@ namespace LUAEditor
 
     void LUAEditorFindDialog::OnReplaceInViewIterate()
     {
-        if ((m_PendingReplaceInViewOperations.empty()) && (m_RIFData.m_waitingForOpenToComplete.empty()))
-        {
-            BusyOff();
-            m_bCancelReplaceSignal = false;
-            m_bReplaceThreadRunning = false;
-            return;
-        }
-
-        LUAViewWidget* pWidget = m_PendingReplaceInViewOperations.back();
-        int result = ReplaceInView(pWidget);
-
         if (m_bCancelReplaceSignal)
         {
-            BusyOff();
-            m_bReplaceThreadRunning = false;
-            m_bCancelReplaceSignal = false;
-            return;
+            m_PendingReplaceInViewOperations.clear();
+            m_RIFData.m_waitingForOpenToComplete.clear();
         }
-
-        // any result besides -2 means we're done with this item:
-        if (result != -2)
+        else if (!m_PendingReplaceInViewOperations.empty())
         {
+            auto view = m_PendingReplaceInViewOperations.back();
             m_PendingReplaceInViewOperations.pop_back();
+            if (view && !view->IsReadOnly())
+            {
+                ReplaceInView(view);
+            }
         }
 
         if (!m_PendingReplaceInViewOperations.empty())
         {
             QTimer::singleShot(0, this, &LUAEditorFindDialog::OnReplaceInViewIterate);
         }
-
-        if ((m_PendingReplaceInViewOperations.empty()) && (m_RIFData.m_waitingForOpenToComplete.empty()))
+        else if (m_RIFData.m_waitingForOpenToComplete.empty())
         {
             BusyOff();
             m_bCancelReplaceSignal = false;
             m_bReplaceThreadRunning = false;
-            return;
         }
     }
 
-    int LUAEditorFindDialog::ReplaceInView(LUAViewWidget* pLUAViewWidget)
+    void LUAEditorFindDialog::ReplaceInView(LUAViewWidget* pLUAViewWidget)
     {
-        if (m_bCancelReplaceSignal)
-        {
-            BusyOff();
-            m_bReplaceThreadRunning = false;
-            m_bCancelReplaceSignal = false;
-            return 0;
-        }
-
-
-        if (pLUAViewWidget->m_Info.m_bSourceControl_BusyRequestingEdit ||
-            pLUAViewWidget->m_Info.m_bSourceControl_BusyGettingStats ||
-            pLUAViewWidget->m_Info.m_bSourceControl_Ready == false)
-        {
-            return -2;
-        }
-        else if (!pLUAViewWidget->m_Info.m_bSourceControl_CanWrite &&
-                 pLUAViewWidget->m_Info.m_bSourceControl_CanCheckOut)
-        {
-            // check it out for edit
-            Context_DocumentManagement::Bus::Broadcast(
-                &Context_DocumentManagement::Bus::Events::DocumentCheckOutRequested, pLUAViewWidget->m_Info.m_assetId);
-            return -2;
-        }
-        else if (!pLUAViewWidget->m_Info.m_bSourceControl_CanWrite)
-        {
-            QMessageBox::warning(this, tr("Can not check out file!"), (pLUAViewWidget->m_Info.m_assetName + ".lua").c_str());
-            return -1;
-        }
-
-        int count = 0;
         pLUAViewWidget->SetCursorPosition(0, 0);
         const int advance = static_cast<int>(m_gui->txtReplaceWith->text().size());
         int firstFoundLine = 0;
@@ -1299,7 +1231,6 @@ namespace LUAEditor
         {
             pLUAViewWidget->GetCursorPosition(firstFoundLine, firstFoundIndex);
             pLUAViewWidget->ReplaceSelectedText(m_gui->txtReplaceWith->text());
-            count++;
 
             while (pLUAViewWidget->FindFirst(m_gui->txtFind->text(),
                 m_gui->regularExpressionCheckBox->isChecked(),
@@ -1320,16 +1251,16 @@ namespace LUAEditor
                 pLUAViewWidget->ReplaceSelectedText(m_gui->txtReplaceWith->text());
                 pLUAViewWidget->GetCursorPosition(startLine, startIndex);
                 pLUAViewWidget->SetCursorPosition(startLine, startIndex + advance);
-
-                count++;
             }
         }
-
-        return count;
     }
 
     void LUAEditorFindDialog::OnReplaceAll()
     {
+        if (!m_bAnyDocumentsOpen || m_bReplaceThreadRunning)
+        {
+            return;
+        }
         if (m_bFindThreadRunning)
         {
             QMessageBox::warning(this, tr("Error!"), tr("You may not run Replace ALL while a Find All is running!"));
@@ -1338,13 +1269,10 @@ namespace LUAEditor
 
         if (!m_gui->txtFind->text().isEmpty())
         {
-            int theMode = m_gui->searchWhereComboBox->currentIndex();
-            if (!m_bAnyDocumentsOpen)
-            {
-                theMode = AllLUAAssets;
-            }
-
+            const int theMode = m_gui->searchWhereComboBox->currentIndex();
             m_lastSearchWhere = theMode;
+            m_bCancelReplaceSignal = false;
+            m_bReplaceThreadRunning = true;
 
             if (theMode == CurrentDoc)
             {

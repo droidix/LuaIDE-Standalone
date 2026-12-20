@@ -28,7 +28,6 @@ namespace LegacyFramework
             static const AZ::Crc32 Edit;
             static const AZ::Crc32 View;
             static const AZ::Crc32 Debug;
-            static const AZ::Crc32 SourceControl;
             static const AZ::Crc32 Options;
         };
         struct Viewport

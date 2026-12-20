@@ -23,7 +23,6 @@ namespace LegacyFramework
         const AZ::Crc32 LUAEditor::Edit = AZ_CRC_CE("LUAEditor - Edit");
         const AZ::Crc32 LUAEditor::View = AZ_CRC_CE("LUAEditor - View");
         const AZ::Crc32 LUAEditor::Debug = AZ_CRC_CE("LUAEditor - Debug");
-        const AZ::Crc32 LUAEditor::SourceControl = AZ_CRC_CE("LUAEditor - SourceControl");
         const AZ::Crc32 LUAEditor::Options = AZ_CRC_CE("LUAEditor - Options");
 
         const AZ::Crc32 Viewport::Layout = AZ_CRC_CE("Viewport - Layout");

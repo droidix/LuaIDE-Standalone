@@ -106,12 +106,6 @@
 				<addaction name="action_execute"/>
 				<addaction name="separator"/>
 			</widget>
-			<widget class="QMenu" name="menuSource_Control">
-				<property name="title">
-					<string>File &amp;Permissions</string>
-				</property>
-				<addaction name="actionCheckOut"/>
-			</widget>
 			<widget class="QMenu" name="menu_Options">
 				<property name="title">
 					<string>&amp;Options</string>
@@ -130,7 +124,6 @@
 			<addaction name="menuEdit"/>
 			<addaction name="menuView"/>
 			<addaction name="menu_Options"/>
-			<addaction name="menuSource_Control"/>
 			<addaction name="menuDebug"/>
 			<addaction name="menuHelp"/>
 		</widget>
@@ -516,21 +509,6 @@
 			<addaction name="actionReplace"/>
 			<addaction name="actionReplaceInAllOpen"/>
 		</widget>
-		<widget class="QToolBar" name="sourceControlToolBar">
-			<property name="windowTitle">
-				<string>File Permissions</string>
-			</property>
-			<property name="floatable">
-				<bool>false</bool>
-			</property>
-			<attribute name="toolBarArea">
-				<enum>TopToolBarArea</enum>
-			</attribute>
-			<attribute name="toolBarBreak">
-				<bool>false</bool>
-			</attribute>
-			<addaction name="actionCheckOut"/>
-		</widget>
 		<widget class="QToolBar" name="viewToolBar">
 			<property name="windowTitle">
 				<string>View Tool Bar</string>
@@ -899,19 +877,6 @@
 			</property>
 			<property name="shortcut">
 				<string>Ctrl+V</string>
-			</property>
-		</action>
-		<action name="actionCheckOut">
-			<property name="icon">
-				<iconset resource="../../../../Framework/AzToolsFramework/AzToolsFramework/UI/LegacyFramework/Resources/sharedResources.qrc">
-					<normaloff>:/general/edit_checkout</normaloff>:/general/edit_checkout
-				</iconset>
-			</property>
-			<property name="text">
-				<string>Check &amp;Out</string>
-			</property>
-			<property name="toolTip">
-				<string>Make Writable</string>
 			</property>
 		</action>
 		<action name="actionFind">
@@ -1520,22 +1485,6 @@
 			</hints>
 		</connection>
 		<connection>
-			<sender>actionCheckOut</sender>
-			<signal>triggered()</signal>
-			<receiver>LUAEditorMainWindow</receiver>
-			<slot>OnSourceControlMenuCheckOut()</slot>
-			<hints>
-				<hint type="sourcelabel">
-					<x>-1</x>
-					<y>-1</y>
-				</hint>
-				<hint type="destinationlabel">
-					<x>410</x>
-					<y>487</y>
-				</hint>
-			</hints>
-		</connection>
-		<connection>
 			<sender>actionFind</sender>
 			<signal>triggered()</signal>
 			<receiver>LUAEditorMainWindow</receiver>
@@ -1969,7 +1918,6 @@
 		<slot>OnViewMenuLocals()</slot>
 		<slot>OnViewMenuWatch()</slot>
 		<slot>OnViewMenuResetZoom()</slot>
-		<slot>OnSourceControlMenuCheckOut()</slot>
 		<slot>OnEditMenuFind()</slot>
 		<slot>OnEditMenuFindInAllOpen()</slot>
 		<slot>OnEditMenuFindLocal()</slot>

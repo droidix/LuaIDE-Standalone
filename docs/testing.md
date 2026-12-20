@@ -12,11 +12,13 @@ ctest --preset release
 QT_QPA_PLATFORM=cocoa ctest --preset release
 ```
 
-The default is Qt offscreen for the GUI tests. The second command using CTest opens native Cocoa windows. [gui.py](../tests/gui.py) gives each mode an isolated home, a working directory and temporary copies of the examples, including a mixed-case file with spaces and parentheses. The folders and persistence cases reuse their temporary homes across launches. [GuiTests.cpp](../tests/GuiTests.cpp) runs in a test-only executable that uses the actual LuaIDE entry point and application objects. It drives the windows, Qt controls and editor actions. Debugger responses come from a separate LuaIDERunner process through RemoteTools and AzNetworking. The tests check state in the source view, original dock models and child output.
+The default is Qt offscreen for the GUI tests. The second command using CTest opens native Cocoa windows. [gui.py](../tests/gui.py) gives each mode an isolated home, a working directory and temporary copies of the examples, including a mixed-case file with spaces and parentheses. The tests launch normally with a private temporary directory for the instance lock. The folders and persistence cases reuse their temporary homes across launches. [GuiTests.cpp](../tests/GuiTests.cpp) runs in a test-only executable that uses the actual LuaIDE entry point and application objects. It drives the windows, Qt controls and editor actions. Debugger responses come from a separate LuaIDERunner process through RemoteTools and AzNetworking. The tests check state in the source view, original dock models and child output.
 
 The editor and debugger tests open and dismiss **Debug** twice, first in an idle editor and later at a breakpoint. On Cocoa, [NativeMenu.mm](../tests/NativeMenu.mm) opens the actual AppKit menu to exercise the native menu delegate. The tests check editor focus, command availability and detaching from the paused script through the menu.
 
 The editor test checks that **View → Show Whitespace** starts off, updates existing and newly opened tabs, and leaves the text and undo history intact. The persistence test checks that the menu and document agree after a restart.
+
+The editor test also opens a read-only script alongside a writable one. It checks that editing and Replace All respect file permissions, that switching back to LuaIDE refreshes them, and that Save As creates an editable copy while preserving the original.
 
 ### Executed on Apple Silicon
 
@@ -30,7 +32,7 @@ The editor test checks that **View → Show Whitespace** starts off, updates exi
 | live | Adds and removes breakpoints in an already running infinite loop, checks the iteration counter changes, detaches and reattaches while running and paused. |
 | busy | Occupies port 6777. Checks the IDE reports a bind conflict, the other listener receives no runner connection and ordinary execution still succeeds. |
 | inspection | Inspects cyclic and large tables, a 150,000-byte string, an exact integer greater than 2^53 and a throwing watch. Edits a local from 3 to 17 and checks that Lua prints the new value. |
-| persistence | Applies, saves and cancels a font change without dirtying the document. A new process restores the saved font, breakpoint and quoted arguments and hits the breakpoint. |
+| persistence | Applies, saves and cancels a font change without dirtying the document. Restarts with legacy application components in the saved profile. Checks that the main window opens, retired services drop out of the profile, and the saved font, breakpoint and quoted arguments survive. Hits the restored breakpoint. |
 | chunks | Breaks on line 1 of the entry before running any Lua statements. Steps into `dofile` relative to a custom working directory, hits a new breakpoint in that file and returns. Steps through dynamically loaded Lua without a backing file and inspects a local. |
 | runner | Exercises the CLI, shebang, standard libraries, Unicode, arguments and varargs, globals, script-relative Lua and compiled modules, exit codes, invalid paths, syntax errors and runtime tracebacks. [Module.c](../tests/Module.c) is loaded by the actual interpreter. |
 

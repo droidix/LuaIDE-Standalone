@@ -99,7 +99,7 @@ target_link_libraries(AzQtComponents PUBLIC Qt6::Widgets Qt6::Svg Qt6::SvgWidget
 az_library(AzToolsFramework)
 set(tools "${framework}/AzToolsFramework/AzToolsFramework")
 file(GLOB_RECURSE tools_ui CONFIGURE_DEPENDS "${tools}/UI/*.cpp" "${tools}/UI/*.h" "${tools}/UI/*.hxx")
-target_sources(AzToolsFramework PRIVATE "${tools}/API/ToolsApplicationAPI.cpp" ${tools_ui} "${tools}/SourceControl/LocalFileSCComponent.cpp")
+target_sources(AzToolsFramework PRIVATE "${tools}/API/ToolsApplicationAPI.cpp" ${tools_ui})
 target_compile_definitions(AzToolsFramework PUBLIC LUAIDE_RPE_ONLY)
 az_ui(AzToolsFramework "${framework}/AzToolsFramework")
 target_link_libraries(AzToolsFramework PUBLIC AzQtComponents RemoteTools)

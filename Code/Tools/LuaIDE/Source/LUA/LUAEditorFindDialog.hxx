@@ -15,6 +15,7 @@
 #include "LUAEditorView.hxx"
 
 #include <QDialog>
+#include <QPointer>
 
 
 class LUAEditorMainWindow;
@@ -77,7 +78,7 @@ namespace LUAEditor
         int m_lastSearchWhere;
         QString m_lastSearchText;
         void FindInView(LUAViewWidget* pLUAViewWidget, QListWidget* pCurrentFindListView);
-        int ReplaceInView(LUAViewWidget* pLUAViewWidget);
+        void ReplaceInView(LUAViewWidget* pLUAViewWidget);
         
         void BusyOn();
         void PostProcessOn();
@@ -160,7 +161,7 @@ namespace LUAEditor
 
         RIFData m_RIFData;
 
-        AZStd::vector<LUAViewWidget*> m_PendingReplaceInViewOperations;
+        AZStd::vector<QPointer<LUAViewWidget>> m_PendingReplaceInViewOperations;
         
     signals:
         void triggerFindInFilesNext( int theMode );

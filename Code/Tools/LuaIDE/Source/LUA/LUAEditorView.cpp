@@ -19,11 +19,9 @@
 #include "LUAEditorStyleMessages.h"
 
 #include <Source/LUA/ui_LUAEditorView.h>
-#include <AzToolsFramework/SourceControl/SourceControlAPI.h>
 
 #include <QFileInfo>
 #include <QTimer>
-#include <QMessageBox>
 #include <QMimeData>
 #include <QRegularExpression>
 
@@ -93,8 +91,7 @@ namespace LUAEditor
         {
             if (LUAEditorMainWindow* pLUAEditorMainWindow = qobject_cast<LUAEditorMainWindow*>(pQMainWindow->parentWidget()))
             {
-                pLUAEditorMainWindow->RequestCloseDocument(m_assetId);
-                event->accept();
+                event->setAccepted(pLUAEditorMainWindow->RequestCloseDocument(m_assetId));
             }
         }
     }
@@ -121,7 +118,6 @@ namespace LUAEditor
         , m_pLUADockWidget(nullptr)
         , m_pLoadingProgressShield(nullptr)
         , m_pSavingProgressShield(nullptr)
-        , m_pRequestingEditProgressShield(nullptr)
         , m_PullRequestQueued(false)
         , m_AutoCompletionEnabled(true)
     {
@@ -345,61 +341,11 @@ namespace LUAEditor
             m_pSavingProgressShield->show();
         }
 
-        //requesting edit (checking out)/////////////////////////////
-        if ((!newInfo.m_bSourceControl_BusyRequestingEdit) && (m_Info.m_bSourceControl_BusyRequestingEdit))
+        const bool readOnly = !newInfo.m_bDataIsLoaded || newInfo.m_bReadOnly;
+        if (IsReadOnly() != readOnly)
         {
-            //remove the checking out shield
-            if (m_pRequestingEditProgressShield)
-            {
-                delete m_pRequestingEditProgressShield;
-                m_pRequestingEditProgressShield = nullptr;
-            }
+            SetReadonly(readOnly);
         }
-
-        if ((newInfo.m_bSourceControl_BusyRequestingEdit) && (!m_Info.m_bSourceControl_BusyRequestingEdit))
-        {
-            // wait for edit request.
-            if (!m_pRequestingEditProgressShield)
-            {
-                m_pRequestingEditProgressShield = aznew AzToolsFramework::ProgressShield(this);
-            }
-            m_pRequestingEditProgressShield->setProgress(0, 0, AZStd::string::format("Making writable…").c_str());
-            m_pRequestingEditProgressShield->show();
-        }
-
-        //update view properties//////////////////////////////////////////////
-        if ((newInfo.m_bSourceControl_CanWrite) && (newInfo.m_bDataIsLoaded))
-        {
-            if (m_gui->m_luaTextEdit->isReadOnly())
-            {
-                SetReadonly(false);
-                update();
-            }
-        }
-        else
-        {
-            // in all other cases we are waiting for more.
-            if (!m_gui->m_luaTextEdit->isReadOnly())
-            {
-                SetReadonly(true);
-                update();
-            }
-        }
-
-        const QString statusString = newInfo.m_bSourceControl_CanWrite ? QString() : tr("Read only");
-        {
-            if ((!newInfo.m_bSourceControl_BusyRequestingEdit) && (!m_Info.m_bSourceControl_BusyGettingStats))
-            {
-                //remove the checking out shield
-                if (m_pRequestingEditProgressShield)
-                {
-                    delete m_pRequestingEditProgressShield;
-                    m_pRequestingEditProgressShield = nullptr;
-                }
-            }
-        }
-
-        emit sourceControlStatusUpdated(statusString);
 
         //save new state
         m_Info = newInfo;
@@ -479,6 +425,10 @@ namespace LUAEditor
         if (m_gui->m_luaTextEdit->document()->isModified())
         {
             displayName += "*";
+        }
+        if (m_Info.m_bReadOnly)
+        {
+            displayName += tr(" (Read only)");
         }
         this->luaDockWidget()->setWindowTitle(displayName);
     }
@@ -581,49 +531,6 @@ namespace LUAEditor
             Context_DebuggerManagement::Bus::Broadcast(
                 &Context_DebuggerManagement::Bus::Events::DeleteBreakpoint, breakpoint->second.m_editorId);
         }
-    }
-
-    void LUAViewWidget::keyPressEvent(QKeyEvent* ev)
-    {
-        if (m_gui->m_luaTextEdit->isReadOnly())
-        {
-            bool isUseful = false;
-            switch (ev->key())
-            {
-            case Qt::Key_Return:
-            case Qt::Key_Enter:
-            case Qt::Key_Backspace:
-            case Qt::Key_Delete:
-                isUseful = true;
-                break;
-            }
-            bool isModified = false;
-            if (ev->modifiers() & (Qt::ControlModifier | Qt::AltModifier))
-            {
-                // every Ctrl+ key combination is "modified" except for Ctrl+V, which should cause a check-out request
-                if (((ev->key() != Qt::Key_V) && (ev->modifiers() & Qt::ControlModifier)))
-                {
-                    isModified = true;
-                }
-            }
-            if ((!isModified) && (isascii(ev->key()) || isUseful))
-            {
-                QMessageBox msgBox;
-                msgBox.setText(tr("Make this file writable to edit it?"));
-                msgBox.setInformativeText(m_Info.m_assetName.c_str());
-                msgBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-                msgBox.setDefaultButton(QMessageBox::Ok);
-                msgBox.setIcon(QMessageBox::Warning);
-                int ret = msgBox.exec();
-                if (ret == QMessageBox::Ok)
-                {
-                    LUAEditorMainWindowMessages::Bus::Broadcast(
-                        &LUAEditorMainWindowMessages::Bus::Events::OnRequestCheckOut, m_Info.m_assetId);
-                }
-            }
-        }
-        ev->accept();
-        QWidget::keyPressEvent(ev);
     }
 
     void LUAViewWidget::dropEvent(QDropEvent* e)

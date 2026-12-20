@@ -32,14 +32,3 @@ QMenu::separator
     margin-top: 2px;
     margin-bottom: 3px;
 }
-
-QMenu.SourceControlMenu
-{
-    margin-left: 8px;
-    margin-right: 8px;
-}
-
-QMenu.SourceControlMenu::item
-{
-    margin-left: 41px;
-}

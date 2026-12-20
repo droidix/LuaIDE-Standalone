@@ -23,7 +23,6 @@
 #include <AzFramework/Entity/EntityContextBus.h>
 
 #include <AzToolsFramework/Entity/EntityTypes.h>
-#include <AzToolsFramework/SourceControl/SourceControlAPI.h>
 
 #include <QObject>
 
@@ -168,11 +167,6 @@ namespace AzToolsFramework
          * you need to refresh every UI element in every property tree in every window in the entire application.
          */
         virtual void InvalidatePropertyDisplayForComponent(AZ::EntityComponentIdPair /*entityComponentIdPair*/, PropertyModificationRefreshLevel /*level*/) {}
-
-        /*!
-         * Process source control status for the specified file.
-         */
-        virtual void GotSceneSourceControlStatus(SourceControlFileInfo& /*fileInfo*/) {}
 
         /*!
          * Process scene status.
@@ -365,17 +359,6 @@ namespace AzToolsFramework
         virtual bool AreEntitiesEditable(const EntityIdList& entityIds) = 0;
 
         /*!
-         * Notifies the tools application that the user wishes to checkout selected entities.
-         */
-        virtual void CheckoutPressed() = 0;
-
-        /*!
-         * Returns source control info for the current world/scene.
-         * Not yet implemented in ToolsApplication.
-         */
-        virtual SourceControlFileInfo GetSceneSourceControlInfo() = 0;
-
-        /*!
          * Returns true if any entities are selected, false if no entities are selected.
          */
         virtual bool AreAnyEntitiesSelected() = 0;
@@ -551,44 +534,6 @@ namespace AzToolsFramework
          * It can be used to add level components to it.
          */
         virtual AZ::EntityId GetCurrentLevelEntityId() = 0;
-
-        /**
-        * Prepares a file for editability. Interacts with source-control if the asset is not already writable, in a blocking fashion.
-        * \param path full path of the asset to be made editable.
-        * \param progressMessage progress message to display during checkout operation.
-        * \param progressCallback user callback for retrieving progress information, provide RequestEditProgressCallback() if no progress reporting is required.
-        * \return boolean value indicating if the file is writable after the operation.
-        */
-        using RequestEditProgressCallback = AZStd::function<void(int& current, int& max)>;
-        virtual bool RequestEditForFileBlocking(const char* assetPath, const char* progressMessage, const RequestEditProgressCallback& progressCallback) = 0;
-
-        /**
-        * Same as RequestEditForBlocking, but intentionally fails operation when source control is offline
-        * We add this function as convenience to side step the behavior of removing write protection when LocalFileSCComponent is used
-        * \param path full path of the asset to be made editable.
-        * \param progressMessage progress message to display during checkout operation.
-        * \param progressCallback user callback for retrieving progress information, provide RequestEditProgressCallback() if no progress reporting is required.
-        * \return boolean value indicating if the file is writable after the operation.
-        */
-        virtual bool CheckSourceControlConnectionAndRequestEditForFileBlocking(const char* assetPath, const char* progressMessage, const RequestEditProgressCallback& progressCallback) = 0;
-
-        /**
-        * Prepares a file for editability. Interacts with source-control if the asset is not already writable.
-        * \param path full path of the asset to be made editable.
-        * \param resultCallback user callback to be notified when source control operation is complete. Callback will be invoked with a true success value if the file was made writable.
-        *        If the file is already writable at the time the function is called, resultCallback(true) will be invoked immediately.
-        */
-        using RequestEditResultCallback = AZStd::function<void(bool success)>;
-        virtual void RequestEditForFile(const char* assetPath, RequestEditResultCallback resultCallback) = 0;
-
-        /**
-        * Same as RequestEditForFile, but intentionally fails operation when source control is offline
-        * We add this function as convenience to side step the behavior of removing write protection when LocalFileSCComponent is used
-        * \param path full path of the asset to be made editable.
-        * \param resultCallback user callback to be notified when source control operation is complete. Callback will be invoked with a true success value if the file was made writable.
-        *        If the file is already writable at the time the function is called, resultCallback(true) will be invoked immediately.
-        */
-        virtual void CheckSourceControlConnectionAndRequestEditForFile(const char* assetPath, RequestEditResultCallback resultCallback) = 0;
 
         /*!
          * Enter the Isolation Mode and hide entities that are not selected.

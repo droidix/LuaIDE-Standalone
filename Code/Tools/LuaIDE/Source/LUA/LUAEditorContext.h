@@ -21,7 +21,6 @@
 #include "LUAWatchesDebuggerMessages.h"
 #include "LUAEditorMainWindow.hxx"
 #include "LUAEditorStyleMessages.h"
-#include <AzToolsFramework/SourceControl/SourceControlAPI.h>
 #include <AzToolsFramework/UI/LegacyFramework/Core/EditorFrameworkAPI.h>
 #include <AzCore/Component/TickBus.h>
 #include <AzFramework/Network/IRemoteTools.h>
@@ -103,8 +102,6 @@ namespace LUAEditor
         // ContextInterface Messages
         // it is an error to call GetDocumentData when the data is not yet ready.
         void ShowLUAEditorView() override;
-        // this occurs from time to time, generally triggered when some external event occurs
-        // that makes it suspect that its document statuses might be invalid:
         //////////////////////////////////////////////////////////////////////////
 
         //////////////////////////////////////////////////////////////////////////
@@ -115,8 +112,6 @@ namespace LUAEditor
         void OnSaveDocument(const AZStd::string& assetId, bool bCloseAfterSaved, bool bSaveAs) override;
         bool OnSaveDocumentAs(const AZStd::string& assetId, bool bCloseAfterSaved) override;
         void NotifyDocumentModified(const AZStd::string& assetId, bool modified) override;
-        void DocumentCheckOutRequested(const AZStd::string& assetId) override;
-        void RefreshAllDocumentPerforceStat() override;
         void OnReloadDocument(const AZStd::string assetId) override;
 
         void UpdateDocumentData(const AZStd::string& assetId, const char* dataPtr, const AZStd::size_t dataLength) override;
@@ -214,12 +209,7 @@ namespace LUAEditor
         
         AZStd::optional<const DocumentInfoMap::iterator> FindDocumentInfo(const AZStd::string_view assetId);
         
-        //////////////////////////////////////////////////////////////////////////
-        // AssetManagementMessages
-        //Our callback that tell us when the asset read request finishes
-        void DataLoadDoneCallback(bool success, const AZStd::string& assetId);
-
-        //Our callback that tell us when the asset write request finishes
+        bool LoadDocumentData(const AZStd::string& assetId);
         void DataSaveDoneCallback(bool success, const AZStd::string& assetId);
 
         // the asset manager will invoke this when the user indicates the intent to open an asset of a given type with a given name.
@@ -239,10 +229,6 @@ namespace LUAEditor
         bool m_queuedOpenRecent;
         AZStd::string mostRecentlyOpenedDocumentView;
         void OpenMostRecentDocumentView();
-
-        void PerforceStatResponseCallback(bool success, const AzToolsFramework::SourceControlFileInfo& fileInfo, const AZStd::string& assetId);
-        void PerforceRequestEditCallback(bool success, const AzToolsFramework::SourceControlFileInfo& fileInfo, const AZStd::string& assetId);
-
 
         DocumentInfoMap m_documentInfoMap;
 
@@ -275,9 +261,8 @@ namespace LUAEditor
         bool m_bShuttingDown;
         bool m_bProcessingActivate;
 
-        // these documents have been modified whilst the user was alt tabbed, we should check them:
+        void RefreshDocuments();
         void ProcessReloadCheck();
-        bool m_bReloadCheckQueued;
         AZStd::unordered_set<AZStd::string> m_reloadCheckDocuments;
 
         HighlightedWords::LUAKeywordsType m_LUAKeywords;

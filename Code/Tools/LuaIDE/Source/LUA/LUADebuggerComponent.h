@@ -15,12 +15,6 @@
 
 namespace LUADebugger
 {
-    // the perforce component's job is to manage perforce connectivity and execute perforce commands
-    // it parses the status of perforce commands and returns results.
-    // it has helpers to determine what needs to be done with a file in order to remove it or to add it.
-    // for example, if a file is checked out and needs to be deleted, it knows that it will need to both revert the file and mark it for delete
-    // in order to get to where we want it to be, from where we are now.
-    // it does not keep track of individual files or watch directories or anything
     class Component
         : public AZ::Component
         , public LUAEditor::LUAEditorDebuggerMessages::Bus::Handler

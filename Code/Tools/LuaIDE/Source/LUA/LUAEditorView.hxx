@@ -145,12 +145,10 @@ namespace LUAEditor
     signals:
         void gainedFocus();
         void initialUpdate(LUAViewWidget* pThis);
-        void sourceControlStatusUpdated(QString newValue);
         void RegainFocus();
         
     private:
         void UpdateModifyFlag();
-        void keyPressEvent(QKeyEvent *ev) override;
         int CalcDocPosition(int line, int column);
         template<typename Callable> //callabe must take a const QTextCursor& as a parameter
         void UpdateCursor(Callable callable);
@@ -173,7 +171,6 @@ namespace LUAEditor
         LUADockWidget* m_pLUADockWidget;
         AzToolsFramework::ProgressShield *m_pLoadingProgressShield;
         AzToolsFramework::ProgressShield *m_pSavingProgressShield;
-        AzToolsFramework::ProgressShield *m_pRequestingEditProgressShield;
 
         struct BreakpointData
         {

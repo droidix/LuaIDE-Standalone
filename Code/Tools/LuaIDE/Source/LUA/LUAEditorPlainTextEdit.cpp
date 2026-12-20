@@ -152,6 +152,12 @@ namespace LUAEditor
 
     void LUAEditorPlainTextEdit::keyPressEvent(QKeyEvent* event)
     {
+        if (isReadOnly())
+        {
+            QPlainTextEdit::keyPressEvent(event);
+            return;
+        }
+
         if (event == QKeySequence::Cut)
         {
             auto cursor = textCursor();
@@ -284,11 +290,6 @@ namespace LUAEditor
 
     bool LUAEditorPlainTextEdit::HandleNewline(QKeyEvent* event)
     {
-        if (isReadOnly())
-        {
-            return false;
-        }
-
         if (event->key() == Qt::Key::Key_Enter || event->key() == Qt::Key::Key_Return)
         {
 
@@ -503,7 +504,7 @@ namespace LUAEditor
             }
             else
             {
-                if (addIndent && !isReadOnly())
+                if (addIndent)
                 {
                     cursor.insertText(tabString);
                     return true;
@@ -596,6 +597,11 @@ namespace LUAEditor
 
     void LUAEditorPlainTextEdit::CompletionSelected(const QString& text)
     {
+        if (isReadOnly())
+        {
+            return;
+        }
+
         QString prefix = m_completer->completionPrefix();
 
         QTextCursor cursor = textCursor();

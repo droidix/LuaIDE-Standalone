@@ -20,7 +20,6 @@
 #include <AzCore/std/time.h>
 
 #include <AzCore/Component/ComponentApplication.h>
-#include <AzCore/Jobs/JobManagerComponent.h>
 #include <AzCore/Asset/AssetManagerComponent.h>
 #include <AzCore/Script/ScriptSystemComponent.h>
 #include <AzCore/IO/FileIO.h>
@@ -47,15 +46,13 @@ AZ_PUSH_DISABLE_WARNING(4251, "-Wunknown-warning-option") // 'QFileInfo::d_ptr':
 #include <QDir>
 #include <QFileInfo>
 AZ_POP_DISABLE_WARNING
-#include <QSharedMemory>
+#include <QLockFile>
 #include <QStandardPaths>
-#include <QApplication>
 
 namespace LegacyFramework
 {
     ApplicationDesc::ApplicationDesc(const char* name, int argc, char** argv)
         : m_applicationModule(nullptr)
-        , m_enablePerforce(true)
         , m_enableGUI(true)
         , m_enableProjectManager(true)
         , m_shouldRunAssetProcessor(true)
@@ -84,7 +81,6 @@ namespace LegacyFramework
 
         m_applicationModule = other.m_applicationModule;
         m_enableGUI = other.m_enableGUI;
-        m_enablePerforce = other.m_enablePerforce;
         azstrcpy(m_applicationName, AZ_MAX_PATH_LEN, other.m_applicationName);
         m_enableProjectManager = other.m_enableProjectManager;
         m_shouldRunAssetProcessor = other.m_shouldRunAssetProcessor;
@@ -168,19 +164,17 @@ namespace LegacyFramework
 
     int Application::Run(const ApplicationDesc& desc)
     {
-        QString appNameConcat = QStringLiteral("%1_GLOBALMUTEX").arg(desc.m_applicationName);
+        // Keep the instance lock for the lifetime of Run, including IPC shutdown.
+        // An editor session can last longer than QLockFile's default stale timeout.
+        QLockFile instanceLock(QDir::temp().filePath(QStringLiteral("%1.lock").arg(desc.m_applicationName)));
+        instanceLock.setStaleLockTime(0);
+        m_isPrimary = instanceLock.tryLock();
+        if (!m_isPrimary && instanceLock.error() != QLockFile::LockFailedError)
         {
-            // If the application crashed before, it may have left behind shared memory
-            // We can go ahead and do a quick attach/detach here to clean it up
-            QSharedMemory fix(appNameConcat);
-            fix.attach();
+            // An I/O error doesn't imply another process can receive our files.
+            qWarning("Could not create the instance lock at %s", qPrintable(instanceLock.fileName()));
+            m_isPrimary = true;
         }
-        QSharedMemory* shared = new QSharedMemory(appNameConcat);
-        if (qApp)
-        {
-            QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [shared]() { delete shared; });
-        }
-        m_isPrimary = shared->create(1);
 
         m_desc = desc;
 

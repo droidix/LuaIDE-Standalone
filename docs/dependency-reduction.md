@@ -11,7 +11,7 @@ The working debugger baseline is Git commit `019861a`. This is the reference for
 With a Release Ninja build, collect compiler inputs via `ninja -C build -t deps` and enable Apple link maps with `-DLUAIDE_LINK_MAPS=ON`. Review the Qt resource XML, reflection callbacks, system entity, job API and original source manifests before treating any unobserved input as removable.
 
 * Removed 48 imported files totaling 2,303,598 bytes. These include unbuilt AzCore test helpers, the filtered asset database listener, the engine-only LuaIDE CMake entry, unused log variants and data models, an unused IconButton, unreferenced icons and styles, and a second Open Sans collection. All ten fonts and their license were byte-identical to the retained AzQtComponents collection in resources.qrc. TracePrintFLogPanel, the property editor, all active Qt resource collections and the original UI forms remain.
-* Removed explicit application creation of the asset manager and streamer and the Registry/streamer.setreg copy. File handling uses LocalFileIO, SystemFile and the local source-control provider. LocalFileSCComponent creates jobs, so the job manager remains. AzCoreModule supplies the task graph, and the duplicate application registration was unnecessary. These components remain available as part of the upstream AzCore library.
+* Removed explicit application creation of the asset manager and streamer and the Registry/streamer.setreg copy. This stage retained the job manager for the local file provider. AzCoreModule supplies the task graph, and the duplicate application registration was unnecessary. These components remain available as part of the upstream AzCore library.
 * The IDE map went from 35 to 29 AzToolsFramework archive members. Both executable sizes were unchanged after dead stripping. The reduction primarily affects source size, compilation and initialization.
 * Reconfigured and rebuilt, removed the stale generated Registry directories from both test and production locations, then ran editor, debugger, execution and runner with Cocoa. All four passed, including an actual breakpoint and a restarted debug target.
 
@@ -33,6 +33,10 @@ Subsequent tests added a native Lua module, bringing the test-enabled build to 5
 ## Classes Reference dock
 
 LuaIDERunner supplies no O3DE game bindings. The editor no longer requests registered classes, EBuses or globals on attachment. Removing the dock and its filter eliminated four imports and two compilation units, leaving 2,348 imported paths and 559 compilation records. Completion and highlighting use the linked Lua standard library independently of the debugger.
+
+## File permissions
+
+Removing the checkout menu, local provider and source control API eliminated three imports and one compilation unit. LuaIDE now checks local permissions directly with LocalFileIO. The application no longer starts the job manager that served the provider. The current build has 2,345 imported paths and 559 compilation records, including the native menu test added after the Classes Reference removal.
 
 ## Retained boundaries
 

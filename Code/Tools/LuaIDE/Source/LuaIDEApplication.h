@@ -8,22 +8,17 @@
 #pragma once
 
 #include <Source/StandaloneToolsApplication.h>
-#include <AzToolsFramework/SourceControl/SourceControlAPI.h>
 
 namespace LUAEditor
 {
     class Application
         : public StandaloneTools::BaseApplication
-        , protected AzToolsFramework::SourceControlNotificationBus::Handler
     {
     public:
-        Application(int argc, char **argv);
-        ~Application() override;
+        using BaseApplication::BaseApplication;
 
     protected:
         void RegisterCoreComponents() override;
         void CreateApplicationComponents() override;
-
-        void ConnectivityStateChanged(const AzToolsFramework::SourceControlState /*connected*/) override;
     };
 }

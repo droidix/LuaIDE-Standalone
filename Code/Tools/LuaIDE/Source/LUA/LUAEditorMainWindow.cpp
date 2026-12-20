@@ -46,12 +46,10 @@
 #include <Source/LUA/ui_LUAEditorMainWindow.h>
 
 #include <QAbstractButton>
-#include <QBoxLayout>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
 #include <QSettings>
-#include <QLabel>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QString>
@@ -325,7 +323,6 @@ namespace LUAEditor
         LegacyFramework::CustomMenusMessages::Bus::Broadcast(&LegacyFramework::CustomMenusMessages::Bus::Events::RegisterMenu, LegacyFramework::CustomMenusCommon::LUAEditor::Edit, m_gui->menuEdit);
         LegacyFramework::CustomMenusMessages::Bus::Broadcast(&LegacyFramework::CustomMenusMessages::Bus::Events::RegisterMenu, LegacyFramework::CustomMenusCommon::LUAEditor::View, m_gui->menuView);
         LegacyFramework::CustomMenusMessages::Bus::Broadcast(&LegacyFramework::CustomMenusMessages::Bus::Events::RegisterMenu, LegacyFramework::CustomMenusCommon::LUAEditor::Debug, m_gui->menuDebug);
-        LegacyFramework::CustomMenusMessages::Bus::Broadcast(&LegacyFramework::CustomMenusMessages::Bus::Events::RegisterMenu, LegacyFramework::CustomMenusCommon::LUAEditor::SourceControl, m_gui->menuSource_Control);
         LegacyFramework::CustomMenusMessages::Bus::Broadcast(&LegacyFramework::CustomMenusMessages::Bus::Events::RegisterMenu, LegacyFramework::CustomMenusCommon::LUAEditor::Options, m_gui->menu_Options);
 
         QObject::connect(m_gui->menu_Options, &QMenu::aboutToShow, this, &LUAEditorMainWindow::OnOptionsMenuRequested);
@@ -545,11 +542,6 @@ namespace LUAEditor
         LUADockWidget* luaDockWidget = aznew LUADockWidget(this->centralWidget());
         luaDockWidget->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable);//do not add floatable!
         luaDockWidget->setAssetId(docInfo.m_assetId);
-        QWidget* luaLayout = new QWidget();
-
-        luaLayout->setLayout(aznew LUAEditorMainWindowLayout(luaLayout));
-        luaLayout->layout()->setContentsMargins(0, 0, 0, 0);
-
         LUAViewWidget* luaViewWidget = aznew LUAViewWidget();
         luaViewWidget->SetLuaDockWidget(luaDockWidget);
         luaViewWidget->SetShowWhitespace(m_gui->actionShowWhitespace->isChecked());
@@ -557,28 +549,11 @@ namespace LUAEditor
         luaDockWidget->setObjectName(QString::fromUtf8(docInfo.m_displayName.c_str()));
 
         luaViewWidget->setObjectName(QString::fromUtf8(docInfo.m_displayName.c_str()));
-        luaDockWidget->setWidget(luaLayout);
+        luaDockWidget->setWidget(luaViewWidget);
         luaViewWidget->Initialize(docInfo);
 
         luaViewWidget->installEventFilter(this);
 
-        m_ptrPerforceStatusWidget = new QLabel(tr("Pending Status"), this);
-        m_ptrPerforceStatusWidget->setContentsMargins(2, 2, 2, 2);
-        m_ptrPerforceStatusWidget->setStyleSheet(QString("background: rgba(192,192,192,255); color: black;  border-style: inset;\nborder-width: 1px;\nborder-color: rgba(100,100,100,255);\nborder-radius: 8px;"));
-        m_ptrPerforceStatusWidget->setAutoFillBackground(true);
-        m_ptrPerforceStatusWidget->setTextInteractionFlags(Qt::NoTextInteraction);
-        m_ptrPerforceStatusWidget->setAttribute(Qt::WA_TransparentForMouseEvents);
-        connect(luaViewWidget, &LUAViewWidget::sourceControlStatusUpdated, m_ptrPerforceStatusWidget,
-            [status = m_ptrPerforceStatusWidget](const QString& text)
-            {
-                status->setText(text);
-                status->setVisible(!text.isEmpty());
-            });
-
-        luaLayout->layout()->addWidget(luaViewWidget);
-        luaLayout->layout()->addWidget(m_ptrPerforceStatusWidget);
-
-        //if we already have an open view tabbify, if not just add it to the side
         if (m_dOpenLUAView.size() && !m_lastFocusedAssetId.empty())
         {
             viewIter = m_dOpenLUAView.find(m_lastFocusedAssetId);
@@ -609,7 +584,6 @@ namespace LUAEditor
         luaDockWidget->show();
         luaDockWidget->raise();
         luaViewWidget->setFocus();
-        m_ptrPerforceStatusWidget->raise();
 
         connect(luaDockWidget, SIGNAL(visibilityChanged(bool)), luaViewWidget, SLOT(OnVisibilityChanged(bool)));
 
@@ -955,10 +929,8 @@ namespace LUAEditor
         AZ_Assert(viewInfoIter != m_dOpenLUAView.end(), "OnFileMenuSave() : Cant find view Info.");
         TrackedLUAView& viewInfo = viewInfoIter->second;
 
-        //has the views text changed?
         if (viewInfo.luaViewWidget()->IsReadOnly())
         {
-            AZ_Warning("LUA Editor", false, "Cannot save document - it is read-only");
             return;
         }
 
@@ -1026,8 +998,7 @@ namespace LUAEditor
         TrackedLUAView& viewInfo = viewInfoIter->second;
 
         //has the views text changed?
-        if (!viewInfo.luaViewWidget()->IsReadOnly() &&
-            viewInfo.luaViewWidget()->IsModified())
+        if (viewInfo.luaViewWidget()->IsModified())
         {
             QMessageBox msgBox;
             msgBox.setText("This file has been modified.\nDo you really want to Reload and lose changes?");
@@ -1087,54 +1058,38 @@ namespace LUAEditor
         }
     }
 
-    bool LUAEditorMainWindow::RequestCloseDocument(const AZStd::string id)
+    bool LUAEditorMainWindow::RequestCloseDocument(const AZStd::string assetId)
     {
-        AZStd::string assetId = id;
-
-        //AZ_TracePrintf(LUAEditorDebugName, AZStd::string::format("OnFileMenuClose %s\n", assetId.c_str()).c_str());
-
-        TrackedLUAViewMap::iterator viewInfoIter = m_dOpenLUAView.find(assetId);
-        if (viewInfoIter == m_dOpenLUAView.end())
+        const auto it = m_dOpenLUAView.find(assetId);
+        if (it == m_dOpenLUAView.end())
         {
-            return true; // no such view, probably a double click on close.
+            return true;
         }
-        TrackedLUAView& viewInfo = viewInfoIter->second;
-        //has the views text changed?
-        if (!viewInfo.luaViewWidget()->IsReadOnly() &&
-            viewInfo.luaViewWidget()->IsModified())
+
+        auto result = AzToolsFramework::SCDR_DiscardAndContinue;
+        if (it->second.luaViewWidget()->IsModified())
         {
             AzToolsFramework::SaveChangesDialog dialog(this);
             dialog.exec();
-            AzToolsFramework::SaveChangesDialogResult dr = dialog.m_result;
-            if (dr == AzToolsFramework::SCDR_Save)
-            {
-                //the user wants to save before closing
-                if (!SyncDocumentToContext(assetId))
-                {
-                    return false;
-                }
+            result = dialog.m_result;
+        }
 
-                Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnSaveDocument, assetId, true, false);
-                return true;
-            }
-            else if (dr == AzToolsFramework::SCDR_DiscardAndContinue)
-            {
-                //the user has chosen to continue to close the document and lose changes
-                Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnCloseDocument, assetId);
-                return true;
-            }
-            else
-            {
-                //the user has canceled the close //or close was pressed
-                return false;
-            }
-        }
-        else
+        if (result == AzToolsFramework::SCDR_DiscardAndContinue)
         {
-            //no changes, just close the document
             Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnCloseDocument, assetId);
-            return true;
         }
+        else if (result == AzToolsFramework::SCDR_Save && SyncDocumentToContext(assetId))
+        {
+            Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnSaveDocument, assetId, true, false);
+        }
+
+        if (m_dOpenLUAView.contains(assetId))
+        {
+            // Cancel or a failed save must leave the same tab active for Save As.
+            OnRequestFocusView(assetId);
+            return false;
+        }
+        return true;
     }
 
     void LUAEditorMainWindow::OnCloseView(const AZStd::string& assetId)
@@ -1211,7 +1166,7 @@ namespace LUAEditor
     void LUAEditorMainWindow::OnEditMenuCut()
     {
         auto currentView = GetCurrentView();
-        if (!currentView)
+        if (!currentView || currentView->IsReadOnly())
         {
             return;
         }
@@ -1406,99 +1361,36 @@ namespace LUAEditor
 
     void LUAEditorMainWindow::OnCommentSelectedBlock()
     {
-        if (NeedsCheckout())
+        if (auto* view = GetCurrentView(); view && !view->IsReadOnly())
         {
-            return;
-        }
-
-        if (auto currentView = GetCurrentView())
-        {
-            // must check read-only status at every operation that can modify the buffer
-            if (!currentView->IsReadOnly())
-            {
-                currentView->CommentSelectedLines();
-            }
+            view->CommentSelectedLines();
         }
     }
 
     void LUAEditorMainWindow::OnUnCommentSelectedBlock()
     {
-        if (NeedsCheckout())
+        if (auto* view = GetCurrentView(); view && !view->IsReadOnly())
         {
-            return;
+            view->UncommentSelectedLines();
         }
-
-        if (auto currentView = GetCurrentView())
-        {
-            // must check read-only status at every operation that can modify the buffer
-            if (!currentView->IsReadOnly())
-            {
-                currentView->UncommentSelectedLines();
-            }
-        }
-    }
-
-    bool LUAEditorMainWindow::NeedsCheckout()
-    {
-        auto currentView = GetCurrentView();
-        if (!currentView)
-        {
-            return false;
-        }
-
-        if (currentView->IsReadOnly())
-        {
-            QMessageBox msgBox;
-            msgBox.setText("Checkout This File To Edit?");
-            msgBox.setInformativeText(currentView->m_Info.m_assetName.c_str());
-            msgBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-            msgBox.setDefaultButton(QMessageBox::Cancel);
-            msgBox.setIcon(QMessageBox::Warning);
-            int ret = msgBox.exec();
-            if (ret == QMessageBox::Ok)
-            {
-                OnRequestCheckOut(currentView->m_Info.m_assetId);
-            }
-
-            return true;
-        }
-        return false;
     }
 
     void LUAEditorMainWindow::OnEditMenuTransposeUp()
     {
-        if (NeedsCheckout())
+        if (auto* view = GetCurrentView(); view && !view->IsReadOnly())
         {
-            return;
-        }
-
-        // must check read-only status at every operation that can modify the buffer
-        if (auto currentView = GetCurrentView())
-        {
-            if (!currentView->IsReadOnly())
-            {
-                currentView->MoveSelectedLinesUp();
-            }
+            view->MoveSelectedLinesUp();
         }
     }
+
     void LUAEditorMainWindow::OnEditMenuTransposeDn()
     {
-        if (NeedsCheckout())
+        if (auto* view = GetCurrentView(); view && !view->IsReadOnly())
         {
-            return;
-        }
-
-        // must check read-only status at every operation that can modify the buffer
-        if (auto currentView = GetCurrentView())
-        {
-            if (!currentView->IsReadOnly())
-            {
-                currentView->MoveSelectedLinesDn();
-            }
+            view->MoveSelectedLinesDn();
         }
     }
 
-    //view menu
     void LUAEditorMainWindow::OnViewMenuBreakpoints()
     {
         OnOpenBreakpointsView();
@@ -1547,30 +1439,6 @@ namespace LUAEditor
         }
     }
 
-    //source control menu
-    void LUAEditorMainWindow::OnSourceControlMenuCheckOut()
-    {
-        // if no last document id then return
-        if (m_lastFocusedAssetId.empty())
-        {
-            return;
-        }
-
-        Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::RefreshAllDocumentPerforceStat);
-
-        if (!SyncDocumentToContext(m_lastFocusedAssetId))
-        {
-            AZ_Warning(LUAEditorDebugName, false, "Could not sync doc data before checkout, data may be lost.");
-            QMessageBox::warning(this, "Error!", "Could not sync document before checkout!");
-            return;
-        }
-
-        Context_DocumentManagement::Bus::Broadcast(
-            &Context_DocumentManagement::Bus::Events::DocumentCheckOutRequested, m_lastFocusedAssetId);
-    }
-
-    //tools menu
-
     // when the Editor Main window is requested to close, it is not destroyed.
 
     //////////////////////////////////////////////////////////////////////////
@@ -1592,8 +1460,7 @@ namespace LUAEditor
             TrackedLUAView& viewInfo = viewInfoIter->second;
 
             //have the views' text changed?
-            if (!viewInfo.luaViewWidget()->IsReadOnly() &&
-                viewInfo.luaViewWidget()->IsModified())
+            if (viewInfo.luaViewWidget()->IsModified())
             {
                 this->show();
                 viewInfo.luaDockWidget()->show();
@@ -1617,6 +1484,11 @@ namespace LUAEditor
 
                     Context_DocumentManagement::Bus::Broadcast(
                         &Context_DocumentManagement::Bus::Events::OnSaveDocument, viewInfo.luaViewWidget()->m_Info.m_assetId, false, false);
+                    if (viewInfo.luaViewWidget()->IsModified())
+                    {
+                        willShutDown = false;
+                        break;
+                    }
                 }
                 else if (dr == AzToolsFramework::SCDR_DiscardAndContinue)
                 {
@@ -1873,18 +1745,6 @@ namespace LUAEditor
     {
     }
 
-    void LUAEditorMainWindow::OnRequestCheckOut(const AZStd::string& assetId)
-    {
-        AZStd::string restoreAssetId = m_lastFocusedAssetId;
-        m_lastFocusedAssetId = assetId;
-
-        OnSourceControlMenuCheckOut();
-
-        m_lastFocusedAssetId = restoreAssetId;
-    }
-
-    //////////////////////////////////////////////////////////////////////////
-
     bool LUAEditorMainWindow::OnRequestFocusView(const AZStd::string& assetId)
     {
         TrackedLUAViewMap::iterator viewIter = m_dOpenLUAView.find(assetId);
@@ -1903,11 +1763,15 @@ namespace LUAEditor
 
     void LUAEditorMainWindow::OnDocumentInfoUpdated(const DocumentInfo& docInfo)
     {
-        // document has fresh information available (it was checked out or its data finished or etc)
         TrackedLUAViewMap::iterator viewIter = m_dOpenLUAView.find(docInfo.m_assetId);
         if (viewIter != m_dOpenLUAView.end())
         {
-            viewIter->second.luaViewWidget()->OnDocumentInfoUpdated(docInfo);
+            auto* view = viewIter->second.luaViewWidget();
+            view->OnDocumentInfoUpdated(docInfo);
+            if (m_lastFocusedAssetId == docInfo.m_assetId)
+            {
+                m_gui->actionSave->setEnabled(!view->IsReadOnly());
+            }
         }
     }
 
@@ -2041,7 +1905,8 @@ namespace LUAEditor
     {
         if (track.atLeastOneFileOpen)
         {
-            m_gui->actionSave->setEnabled(true);
+            auto* view = GetCurrentView();
+            m_gui->actionSave->setEnabled(view && !view->IsReadOnly());
             m_gui->actionClose->setEnabled(true);
             m_gui->actionSaveAll->setEnabled(true);
             m_gui->actionUndo->setEnabled(true);
@@ -2050,7 +1915,6 @@ namespace LUAEditor
             m_gui->actionCopy->setEnabled(true);
             m_gui->actionPaste->setEnabled(true);
             m_gui->actionSaveAs->setEnabled(true);
-            m_gui->actionCheckOut->setEnabled(true);
             m_gui->actionGoToLine->setEnabled(true);
             m_gui->action_togglebreak->setEnabled(true);
         }
@@ -2065,7 +1929,6 @@ namespace LUAEditor
             m_gui->actionCopy->setEnabled(false);
             m_gui->actionPaste->setEnabled(false);
             m_gui->actionSaveAs->setEnabled(false);
-            m_gui->actionCheckOut->setEnabled(false);
             m_gui->actionGoToLine->setEnabled(false);
             m_gui->action_togglebreak->setEnabled(false);
         }
@@ -2286,111 +2149,6 @@ namespace LUAEditor
         }
 
         LUAEditorFindDialog::Reflect(reflection);
-    }
-
-
-    void LUAEditorMainWindowLayout::addItem(QLayoutItem* pChild)
-    {
-        children.push_back(pChild);
-    }
-
-    QLayoutItem* LUAEditorMainWindowLayout::itemAt(int index) const
-    {
-        if (index >= (int)children.size())
-        {
-            return nullptr;
-        }
-
-        return children[index];
-    }
-
-    QLayoutItem* LUAEditorMainWindowLayout::takeAt(int index)
-    {
-        QLayoutItem* pItem = nullptr;
-
-        if (index >= (int)children.size())
-        {
-            return nullptr;
-        }
-
-        pItem = children[index];
-        children.erase(children.begin() + index);
-        return pItem;
-    }
-
-    LUAEditorMainWindowLayout::LUAEditorMainWindowLayout(QWidget* pParent)
-    {
-        (void)pParent;
-    }
-
-    LUAEditorMainWindowLayout::~LUAEditorMainWindowLayout()
-    {
-        QLayoutItem* item;
-        item = takeAt(0);
-        while (item)
-        {
-            delete item;
-            item = takeAt(0);
-        }
-    }
-
-    int LUAEditorMainWindowLayout::count() const
-    {
-        return (int)children.size();
-    }
-
-    void LUAEditorMainWindowLayout::setGeometry (const QRect& r)
-    {
-        int left, top, right, bottom;
-        getContentsMargins(&left, &top, &right, &bottom);
-        QRect effectiveRect = r.adjusted(+left, +top, -right, -bottom);
-        for (int pos = 0; pos < (int)children.size() - 1; ++pos)
-        {
-            QLayoutItem* pItem = children[pos];
-            pItem->setGeometry(effectiveRect);
-        }
-
-        if (children.size())
-        {
-            // if we have any elements, the last element is top right aligned:
-            QLayoutItem* pItem = children[children.size() - 1];
-            QSize lastItemSize = pItem->minimumSize();
-
-            const int magicalRightEdgeOffset = pItem->widget()->style()->pixelMetric(QStyle::PM_ScrollBarExtent);
-            QRect topRightCorner(effectiveRect.topRight() - QPoint(lastItemSize.width() + magicalRightEdgeOffset, 0) + QPoint(-2, 2), lastItemSize);
-            if (pItem->geometry() != topRightCorner)
-            {
-                pItem->setGeometry(topRightCorner);
-            }
-        }
-    }
-
-    Qt::Orientations LUAEditorMainWindowLayout::expandingDirections() const
-    {
-        return Qt::Orientations();
-    }
-
-    QSize LUAEditorMainWindowLayout::sizeHint() const
-    {
-        return minimumSize();
-    }
-
-    QSize LUAEditorMainWindowLayout::minimumSize() const
-    {
-        QSize size;
-
-        int left, top, right, bottom;
-        getContentsMargins(&left, &top, &right, &bottom);
-
-        for (int pos = 0; pos < (int)children.size(); ++pos)
-        {
-            QLayoutItem* item = children[pos];
-            size = size.expandedTo(item->minimumSize());
-        }
-
-        size += (QSize(left + right, top + bottom));
-
-        return size;
     }
 }//namespace LUAEditor
 

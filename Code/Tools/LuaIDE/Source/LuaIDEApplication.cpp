@@ -8,8 +8,8 @@
 
 #include "LuaIDEApplication.h"
 
+#include <AzCore/Serialization/SerializeContext.h>
 #include <AzFramework/Script/ScriptRemoteDebugging.h>
-#include <AzToolsFramework/SourceControl/LocalFileSCComponent.h>
 #include <AzToolsFramework/UI/PropertyEditor/PropertyManagerComponent.h>
 
 #include <Source/LUA/LUAEditorContext.h>
@@ -21,25 +21,15 @@ AZ_DEFINE_BUDGET(AzToolsFramework);
 
 namespace LUAEditor
 {
-
-    Application::Application(int argc, char **argv)
-        : BaseApplication(argc, argv)
-    {
-        AzToolsFramework::SourceControlNotificationBus::Handler::BusConnect();
-    }
-
-    Application::~Application()
-    {
-        AzToolsFramework::SourceControlNotificationBus::Handler::BusDisconnect();
-    }
-
     void Application::RegisterCoreComponents()
     {
         StandaloneTools::BaseApplication::RegisterCoreComponents();
 
+        // Older LuaIDE_app.xml files contain this component. Discard its record on load.
+        GetSerializeContext()->ClassDeprecate("LocalFileSCComponent", AZ::Uuid("{5AE6565F-046D-42F4-8E95-77C163A98420}"));
+
         RegisterComponentDescriptor(LUAEditor::Context::CreateDescriptor());
         RegisterComponentDescriptor(LUADebugger::Component::CreateDescriptor());
-        RegisterComponentDescriptor(AzToolsFramework::LocalFileSCComponent::CreateDescriptor());
         RegisterComponentDescriptor(AzToolsFramework::Components::PropertyManagerComponent::CreateDescriptor());
 
         RegisterComponentDescriptor(AzFramework::CreateScriptDebugAgentFactory());
@@ -51,20 +41,6 @@ namespace LUAEditor
 
         EnsureComponentCreated(LUAEditor::Context::RTTI_Type());
         EnsureComponentCreated(LUADebugger::Component::RTTI_Type());
-        EnsureComponentCreated(AzToolsFramework::LocalFileSCComponent::RTTI_Type());
         EnsureComponentCreated(AzToolsFramework::Components::PropertyManagerComponent::RTTI_Type());
     }
-
-    void Application::ConnectivityStateChanged(const AzToolsFramework::SourceControlState state)
-    {
-        using SCConnectionBus = AzToolsFramework::SourceControlConnectionRequestBus;
-        using AzToolsFramework::SourceControlState;
-
-        // If status invalid, just disconnect from source control
-        if (state == SourceControlState::ConfigurationInvalid)
-        {
-            SCConnectionBus::Broadcast(&SCConnectionBus::Events::EnableSourceControl, false);
-        }
-    }
-
 }

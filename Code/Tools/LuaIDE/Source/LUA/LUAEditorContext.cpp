@@ -15,6 +15,7 @@
 #include <QFileInfo>
 #include <AzCore/Component/ComponentApplicationBus.h>
 #include <AzCore/IO/FileIO.h>
+#include <AzCore/IO/SystemFile.h>
 #include <AzCore/RTTI/BehaviorContext.h>
 #include <AzCore/Script/ScriptAsset.h>
 #include <AzCore/Script/ScriptContextAttributes.h>
@@ -27,15 +28,14 @@
 
 #include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
 
-#include <AzToolsFramework/UI/UICore/SaveChangesDialog.hxx>
 #include <AzToolsFramework/UI/LegacyFramework/UIFrameworkAPI.h>
 #include <AzToolsFramework/UI/Logging/LogPanel_Panel.h>
 #include <AzToolsFramework/UI/UICore/QTreeViewStateSaver.hxx>
-#include <AzToolsFramework/SourceControl/SourceControlAPI.h>
 
 #include <Source/LUA/LUALocalsTrackerMessages.h>
 
 #include <QMessageBox>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QStatusBar>
 #include <regex>
@@ -86,7 +86,6 @@ namespace LUAEditor
         m_numOutstandingOperations = 0;
         s_pLUAEditorScriptPtr = this;
         m_bProcessingActivate = false;
-        m_bReloadCheckQueued = false;
         mostRecentlyOpenedDocumentView.clear();
         m_queuedOpenRecent = false;
         m_bShuttingDown = false;
@@ -157,10 +156,6 @@ namespace LUAEditor
         LUATargetContextRequestMessages::Handler::BusConnect();
         HighlightedWords::Handler::BusConnect();
 
-        // Connect to source control
-        using SCConnectionBus = AzToolsFramework::SourceControlConnectionRequestBus;
-        SCConnectionBus::Broadcast(&SCConnectionBus::Events::EnableSourceControl, true);
-
         //AzToolsFramework::RegisterAssetType(AzToolsFramework::RegisteredAssetType(ContextID, AZ::ScriptAsset::StaticAssetType(), "Script", ".lua", true, 0));
 
         m_pBreakpointSavedState = AZ::UserSettings::CreateFind<BreakpointSavedState>(AZ_CRC_CE("BreakpointSavedState"), AZ::UserSettings::CT_LOCAL);
@@ -211,6 +206,8 @@ namespace LUAEditor
         {
             return;
         }
+
+        RefreshDocuments();
 
         // Open any files we specified in the command line.
         if (!m_filesToOpen.empty())
@@ -348,154 +345,84 @@ namespace LUAEditor
         lua_close(lua);
     }
 
-    void Context::RefreshAllDocumentPerforceStat()
+    void Context::RefreshDocuments()
     {
-        m_bProcessingActivate = true;
-        AZ_TracePrintf(LUAEditorDebugName, "Entry refreshalldocumentperforceStat()\n");
-
-        for (DocumentInfoMap::iterator it = m_documentInfoMap.begin(); it != m_documentInfoMap.end(); ++it)
+        if (!m_pLUAEditorMainWindow || !m_fileIO)
         {
-            DocumentInfo& info = it->second;
-            {
-                AZ_TracePrintf(LUAEditorDebugName, "Refreshing Perforce for assetId '%s' '%s'\n", info.m_assetId.c_str(), info.m_assetName.c_str());
-            }
-
-            if (m_fileIO && !info.m_bUntitledDocument)
-            {
-                // check for updated modtime:
-
-                if (!m_fileIO->Exists(info.m_assetId.c_str()))
-                {
-                    AZ_TracePrintf(LUAEditorDebugName, "During Refresh, a document appears to have been removed from disk: \"%s\"\n", info.m_assetName.c_str());
-
-                    // this can happen if they mark something for delete...
-                    info.m_bIsModified = true;
-                    info.m_bSourceControl_CanWrite = true;
-                    if (m_pLUAEditorMainWindow)
-                    {
-                        m_pLUAEditorMainWindow->OnDocumentInfoUpdated(info);
-                }
-                }
-                else
-                {
-                    uint64_t lastKnownModTime = info.m_lastKnownModTime;
-                    uint64_t modTime = m_fileIO->ModificationTime(info.m_assetId.c_str());
-
-                    if (lastKnownModTime != modTime)
-                    {
-                        // ruh oh!  The file time of the asset changed - someone reverted, modified, etc.  What do we do?
-                        // do we have unsaved changes?
-                        info.m_lastKnownModTime = modTime;
-                        {
-                            AZ_TracePrintf(LUAEditorDebugName, "Document modtime has changed, queueing reload of '%s' '%s'\n", info.m_assetId.c_str(), info.m_assetName.c_str());
-                        }
-
-                        // async crossover to test files being written against asset changes
-                        if (info.m_bDataIsWritten)
-                        {
-                            m_reloadCheckDocuments.insert(info.m_assetId);
-                            if (!m_bReloadCheckQueued)
-                            {
-                                m_bReloadCheckQueued = true;
-                                AZ::SystemTickBus::QueueFunction(&Context::ProcessReloadCheck, this);
-                            }
-                        }
-                    }
-
-                    if (!info.m_bSourceControl_BusyGettingStats)
-                    {
-                        // it's OK to skip getting fresh file info from Perforce here
-                        // because we've already given the go-ahead to exit the Application
-                        if (!m_bShuttingDown)
-                        {
-                            {
-                                AZ_TracePrintf(LUAEditorDebugName, "Queuing P4 Refresh of '%s' '%s'\n", info.m_assetId.c_str(), info.m_assetName.c_str());
-                            }
-                            info.m_bSourceControl_BusyGettingStats = true;
-                            // while we're reading it, fetch the perforce information for it:
-                            //AZ_TracePrintf("Debug","    ++m_numOutstandingOperations %d\n",__LINE__);
-                            ++m_numOutstandingOperations;
-                            using SCCommandBus = AzToolsFramework::SourceControlCommandBus;
-                            SCCommandBus::Broadcast(&SCCommandBus::Events::GetFileInfo,
-                                info.m_assetId.c_str(),
-                                AZStd::bind(&Context::PerforceStatResponseCallback,
-                                this,
-                                AZStd::placeholders::_1,
-                                AZStd::placeholders::_2,
-                                info.m_assetId)
-                                );
-
-                            // check for updated modtime, too...
-                        }
-                    }
-                }
-            }
+            return;
         }
 
-        m_bProcessingActivate = false;
-        AZ_TracePrintf(LUAEditorDebugName, "Finished refreshalldocumentperforceStat()\n");
-    }
-
-
-    void Context::ProcessReloadCheck()
-    {
-        AZ_TracePrintf(LUAEditorDebugName, "ProcessReloadCheck ProcessReloadCheck()\n");
-        m_bReloadCheckQueued = false;
-        for (auto currentDoc = m_reloadCheckDocuments.begin(); currentDoc != m_reloadCheckDocuments.end(); ++currentDoc)
+        for (auto& [id, info] : m_documentInfoMap)
         {
-            DocumentInfoMap::iterator docInfoIter = m_documentInfoMap.find(*currentDoc);
-            if (docInfoIter == m_documentInfoMap.end())
+            if (!info.m_bDataIsLoaded || info.m_bIsBeingSaved || info.m_bUntitledDocument)
             {
                 continue;
             }
 
-            DocumentInfo& info = docInfoIter->second;
+            const bool exists = m_fileIO->Exists(id.c_str());
+            const bool readOnly = exists && m_fileIO->IsReadOnly(id.c_str());
+            const bool removed = !exists && info.m_lastKnownModTime != 0;
+            if (removed || info.m_bReadOnly != readOnly)
             {
-                AZ_TracePrintf(LUAEditorDebugName, "ProcessReloadCheck inspecting assetId '%s' '%s'\n", info.m_assetId.c_str(), info.m_assetName.c_str());
-            }
-
-            auto newState = AZ::UserSettings::CreateFind<LUAEditorMainWindowSavedState>(AZ_CRC_CE("LUA EDITOR MAIN WINDOW STATE"), AZ::UserSettings::CT_LOCAL);
-
-            // Check to see if it is unmodified and the setting is set to auto-reload unmodified files
-            bool shouldAutoReload = newState->m_bAutoReloadUnmodifiedFiles && !info.m_bIsModified;
-            bool shouldReload = false;
-
-            if (!shouldAutoReload)
-            {
-                // we may have unsaved changes:
-                QMessageBox msgBox(this->m_pLUAEditorMainWindow);
-                msgBox.setText("A file has been modified by an outside program. Would you like to reload it from disk? If you do, you will lose any unsaved changes.");
-                msgBox.setInformativeText(info.m_assetName.c_str());
-                msgBox.addButton("Reload From Disk", QMessageBox::ButtonRole::AcceptRole);
-                QPushButton* button = msgBox.addButton("Don't reload", QMessageBox::ButtonRole::RejectRole);
-                msgBox.setDefaultButton(button);
-                msgBox.setIcon(QMessageBox::Question);
-                shouldReload = (msgBox.exec() == QMessageBox::ButtonRole::AcceptRole);
-            }
-
-            if (shouldAutoReload || shouldReload)
-            {
-                // queue document reopen!
+                info.m_bReadOnly = readOnly;
+                if (removed)
                 {
-                    AZ_TracePrintf(LUAEditorDebugName, "ProcessReloadCheck user queueing reload for assetId '%s' '%s'\n", info.m_assetId.c_str(), info.m_assetName.c_str());
+                    // Keep a deleted file's open buffer available to save again.
+                    info.m_bIsModified = true;
+                    info.m_lastKnownModTime = 0;
                 }
-                AZ::SystemTickBus::QueueFunction(&Context::OnReloadDocument, this, info.m_assetId);
+                m_pLUAEditorMainWindow->OnDocumentInfoUpdated(info);
             }
-            else
+
+            if (exists && info.m_bDataIsWritten)
             {
-                // document remains open and modified, we don't overwrite or reload!
-                // but also don't prompt them -update the modtime.
-                if (!info.m_assetId.empty())
+                const auto modified = m_fileIO->ModificationTime(id.c_str());
+                if (info.m_lastKnownModTime != modified)
                 {
-                    if (m_fileIO)
+                    info.m_lastKnownModTime = modified;
+                    if (m_reloadCheckDocuments.empty())
                     {
-                        uint64_t modTime = m_fileIO->ModificationTime(info.m_assetId.c_str());
-                        info.m_lastKnownModTime = modTime;
+                        AZ::SystemTickBus::QueueFunction(&Context::ProcessReloadCheck, this);
                     }
+                    m_reloadCheckDocuments.insert(id);
                 }
             }
         }
-        AZ_TracePrintf(LUAEditorDebugName, "Exit ProcessReloadCheck()\n");
+    }
+
+    void Context::ProcessReloadCheck()
+    {
+        AZStd::unordered_set<AZStd::string> changed;
+        changed.swap(m_reloadCheckDocuments);
+        if (m_bShuttingDown || !m_pLUAEditorMainWindow)
+        {
+            return;
+        }
+        auto settings = AZ::UserSettings::CreateFind<LUAEditorMainWindowSavedState>(
+            AZ_CRC_CE("LUA EDITOR MAIN WINDOW STATE"), AZ::UserSettings::CT_LOCAL);
+        for (const auto& id : changed)
+        {
+            const auto it = m_documentInfoMap.find(id);
+            if (it == m_documentInfoMap.end() || !m_fileIO->Exists(id.c_str()))
+            {
+                continue;
+            }
+            if (!settings->m_bAutoReloadUnmodifiedFiles || it->second.m_bIsModified)
+            {
+                QMessageBox prompt(m_pLUAEditorMainWindow);
+                prompt.setText(QObject::tr("This file changed on disk. Reloading will discard any unsaved changes."));
+                prompt.setInformativeText(QString::fromUtf8(id.c_str()));
+                auto* reload = prompt.addButton(QObject::tr("Reload From Disk"), QMessageBox::AcceptRole);
+                prompt.setDefaultButton(prompt.addButton(QObject::tr("Don't Reload"), QMessageBox::RejectRole));
+                prompt.setIcon(QMessageBox::Question);
+                prompt.exec();
+                if (prompt.clickedButton() != reload)
+                {
+                    continue;
+                }
+            }
+            OnReloadDocument(id);
+        }
     }
 
     void Context::DesiredTargetConnected(bool connected)
@@ -845,8 +772,6 @@ namespace LUAEditor
         info.m_assetId = normalizedAssetId;
         info.m_assetName = assetId;
         AZ::StringFunc::Path::GetFullFileName(assetId.c_str(), info.m_displayName);
-        info.m_bSourceControl_Ready = true;
-        info.m_bSourceControl_CanWrite = true;
         info.m_bUntitledDocument = false;
         info.m_bIsBeingSaved = false;
         info.m_scriptAsset = "";
@@ -868,6 +793,7 @@ namespace LUAEditor
     void Context::OnCloseDocument(const AZStd::string& id)
     {
         AZStd::string assetId = id; // as we might delete the reference
+        m_reloadCheckDocuments.erase(assetId);
 
         if (m_pLUAEditorMainWindow)
         {
@@ -928,9 +854,6 @@ namespace LUAEditor
                 break;
             }
 
-            // do not allow SaveAs onto an existing asset, even if it could be checked out and modified "safely."
-            // end user must check out and modify contents directly if they want this
-
             if (!QString::fromUtf8(newAssetName.c_str()).endsWith(".lua", Qt::CaseInsensitive))
             {
                 newAssetName += ".lua";
@@ -944,24 +867,19 @@ namespace LUAEditor
 
             trySaveAs = false;
             documentInfo.m_bUntitledDocument = false;
-            AZ::StringFunc::Path::GetFullFileName(newAssetName.c_str(), documentInfo.m_displayName);
-
-            // when you 'save as' you can write to it, even if it started out not that way.
-            documentInfo.m_bSourceControl_Ready = true;
-            documentInfo.m_bSourceControl_CanWrite = true;
-
             newFileCreated = true;
         }
 
-        if (!documentInfo.m_bSourceControl_CanWrite)
+        if (m_fileIO->Exists(newAssetName.c_str()) && m_fileIO->IsReadOnly(newAssetName.c_str()))
         {
-            AZ_Warning("LUA Editor Error", false, "<div severity=\"warning\">Unable to save document - the document is read-only.</div>");
+            QMessageBox::warning(m_pLUAEditorMainWindow, QObject::tr("Save failed"),
+                QObject::tr("This file is read-only. Use Save As to save a copy."));
+            return;
         }
 
         documentInfo.m_bDataIsWritten = false;
         documentInfo.m_bCloseAfterSave = bCloseAfterSave;
         documentInfo.m_bIsBeingSaved = true;
-
 
         ++m_numOutstandingOperations;
 
@@ -989,7 +907,6 @@ namespace LUAEditor
 
                 Context_DocumentManagement::Bus::Broadcast(
                     &Context_DocumentManagement::Bus::Events::OnLoadDocument, normalizedAssetId, true);
-                DocumentCheckOutRequested(normalizedAssetId);
             }
         }
 
@@ -1012,40 +929,6 @@ namespace LUAEditor
         return true;
     }
 
-    void Context::DocumentCheckOutRequested(const AZStd::string& assetId)
-    {
-        auto documentInfoIter = FindDocumentInfo(assetId);
-        AZ_Assert(documentInfoIter.has_value(), "Invalid document lookup.");
-
-        AZ::IO::FileIOBase* fileIO = AZ::IO::FileIOBase::GetInstance();
-        AZ_Assert(fileIO, "FileIO system is not present.");
-
-        if (fileIO && !fileIO->Exists(assetId.c_str()))
-        {
-            AZ_Warning(LUAEditorInfoName, false, "%s : Unable to check out file from source control, it may need to be saved first.", assetId.c_str());
-            return;
-        }
-
-        DocumentInfo& documentInfo = documentInfoIter.value()->second;
-        AZ_TracePrintf(LUAEditorDebugName, "LUAEditor DocumentCheckOutRequested: %s\n", documentInfo.m_assetName.c_str());
-        documentInfo.m_bSourceControl_BusyRequestingEdit = true;
-
-        const AZStd::string& sourceFile = documentInfo.m_assetName;
-
-        ////AZ_TracePrintf("Debug","    ++m_numOutstandingOperations %d\n",__LINE__);
-        ++m_numOutstandingOperations;
-        using SCCommandBus = AzToolsFramework::SourceControlCommandBus;
-        SCCommandBus::Broadcast(&SCCommandBus::Events::RequestEdit,
-            sourceFile.c_str(),
-            true,
-            AZStd::bind(&Context::PerforceRequestEditCallback,
-                        this,
-                        AZStd::placeholders::_1,
-                        AZStd::placeholders::_2,
-                        assetId)
-            );
-    }
-
     AZStd::optional<const Context::DocumentInfoMap::iterator> Context::FindDocumentInfo(const AZStd::string_view assetId)
     {
         AZStd::string documentId(assetId);
@@ -1057,35 +940,41 @@ namespace LUAEditor
         return AZStd::optional<const Context::DocumentInfoMap::iterator>(documentIter);
     }
 
-    //////////////////////////////////////////////////////////////////////////
-    //AssetManagementMessages
-    //Our callback that tell us when the asset open request finishes
-    void Context::DataLoadDoneCallback(bool success, const AZStd::string& assetId)
+    bool Context::LoadDocumentData(const AZStd::string& assetId)
     {
-        //AZ_TracePrintf("Debug","        --m_numOutstandingOperations %d\n",__LINE__);
-        --m_numOutstandingOperations;
+        auto it = m_documentInfoMap.find(assetId);
+        if (it == m_documentInfoMap.end() || !m_pLUAEditorMainWindow)
         {
-            AZ_TracePrintf("Debug", "DataLoadDoneCallback() ENTRY: loaded data for assetId %s\n", assetId.c_str());
+            return false;
         }
 
-        // update data?
-        if (success)
+        // Read into a temporary buffer so a failed reload keeps the editor contents intact.
+        AZ::IO::SystemFile file;
+        if (!file.Open(assetId.c_str(), AZ::IO::SystemFile::SF_OPEN_READ_ONLY))
         {
-            auto documentInfoIter = FindDocumentInfo(assetId);
-            AZ_Assert(documentInfoIter.has_value(), "Invalid document lookup.");
-            auto& documentInfo = documentInfoIter.value()->second;
-            AZ_TracePrintf(LUAEditorDebugName, "DataLoadDoneCallback() sending OnDocumentInfoUpdated data for assetId '%s' '%s'\n", assetId.c_str(), documentInfo.m_assetName.c_str());
-
-            documentInfo.m_bDataIsLoaded = true;
-            documentInfo.m_bIsModified = false;
-
-            if (m_pLUAEditorMainWindow)
-            {
-                m_pLUAEditorMainWindow->OnDocumentInfoUpdated(documentInfo);
-            }
+            return false;
+        }
+        AZStd::string contents;
+        contents.resize(file.Length());
+        if (file.Read(contents.size(), contents.data()) != contents.size())
+        {
+            return false;
         }
 
-        AZ_TracePrintf(LUAEditorDebugName, "DataLoadDoneCallback() EXIT\n");
+        auto& info = it->second;
+        if (info.m_bDataIsLoaded)
+        {
+            info.m_bDataIsLoaded = false;
+            m_pLUAEditorMainWindow->OnDocumentInfoUpdated(info);
+        }
+
+        info.m_scriptAsset = AZStd::move(contents);
+        info.m_bReadOnly = m_fileIO->IsReadOnly(assetId.c_str());
+        info.m_lastKnownModTime = m_fileIO->ModificationTime(assetId.c_str());
+        info.m_bDataIsLoaded = true;
+        info.m_bIsModified = false;
+        m_pLUAEditorMainWindow->OnDocumentInfoUpdated(info);
+        return true;
     }
 
     void Context::DataSaveDoneCallback(bool success, const AZStd::string& assetId)
@@ -1117,7 +1006,6 @@ namespace LUAEditor
                 documentInfo.m_bIsModified = false;
             }
 
-            // refresh source info:
             if (m_pLUAEditorMainWindow)
             {
                 m_pLUAEditorMainWindow->OnDocumentInfoUpdated(documentInfo);
@@ -1161,175 +1049,14 @@ namespace LUAEditor
         dataLength = documentInfo.m_scriptAsset.size();
     }
 
-    void Context::PerforceStatResponseCallback(bool success, const AzToolsFramework::SourceControlFileInfo& fileInfo, const AZStd::string& assetId)
-    {
-        AZ_TracePrintf("Debug", "PerforceStatResponseCallback() ENTRY: loaded assetId %s\n", assetId.c_str());
-
-        //AZ_TracePrintf("Debug","        --m_numOutstandingOperations %d\n",__LINE__);
-        --m_numOutstandingOperations;
-        // you got a callback from the perforce API, this is guaranteed to be on the main thread.
-        auto documentInfoIter = FindDocumentInfo(assetId);
-        // the document may have already been closed.  this is fine.
-        if (!documentInfoIter.has_value())
-        {
-            AZ_TracePrintf("Debug", "PerforceStatResponseCallback() EXIT: no such assetId %s\n", assetId.c_str());
-            return;
-        }
-
-        DocumentInfo& documentInfo = documentInfoIter.value()->second;
-
-        //only means stats has been retrieved at least once
-        documentInfo.m_bSourceControl_Ready = true;
-
-        //this operation is now considered done
-        documentInfo.m_bSourceControl_BusyGettingStats = false;
-
-        //check file info flags to see if we can write
-        documentInfo.m_bSourceControl_CanWrite = (fileInfo.m_flags & AzToolsFramework::SCF_Writeable) != 0;
-
-        documentInfo.m_sourceControlInfo = fileInfo;
-
-        //if we can check out is slightly a little more complicated
-            //if the stat operation failed then we cant check out
-        //if the stat operation succeeded then we need to make sure that it is currently checked in and its not out of date
-        if (success == false)
-        {
-            documentInfo.m_bSourceControl_CanCheckOut = false;
-        }
-        else
-        {
-            documentInfo.m_bSourceControl_CanCheckOut = (fileInfo.IsManaged() && !(fileInfo.m_flags & AzToolsFramework::SCF_OutOfDate));
-            documentInfo.m_bSourceControl_CanCheckOut = fileInfo.m_flags & AzToolsFramework::SCF_MultiCheckOut || documentInfo.m_bSourceControl_CanCheckOut;
-        }
-
-        AZ_TracePrintf(LUAEditorDebugName, "PerforceStatResponseCallback() sending OnDocumentInfoUpdated\n");
-
-        if (m_pLUAEditorMainWindow)
-        {
-            m_pLUAEditorMainWindow->OnDocumentInfoUpdated(documentInfo);
-        }
-
-        AZ_TracePrintf("Debug", "PerforceStatResponseCallback() EXIT: OK %s\n", assetId.c_str());
-    }
-
-    void Context::PerforceRequestEditCallback(bool success, const AzToolsFramework::SourceControlFileInfo& fileInfo, const AZStd::string& assetId)
-    {
-        --m_numOutstandingOperations;
-        // you got a callback from the perforce API, this is guaranteed to be on the main thread.
-
-        auto documentInfoIter = FindDocumentInfo(assetId);
-        if (!documentInfoIter.has_value())
-        {
-            AZ_TracePrintf(LUAEditorDebugName, "PerforceRequestEditCallback EXIT: no such assetId %s\n", assetId.c_str());
-            return;
-        }
-        DocumentInfo& documentInfo = documentInfoIter.value()->second;
-
-        //this operation is considered done
-        documentInfo.m_bSourceControl_BusyRequestingEdit = false;
-
-        //check file info flags to see if we can write
-        documentInfo.m_bSourceControl_CanWrite = !fileInfo.IsReadOnly();
-
-        documentInfo.m_sourceControlInfo = fileInfo;
-
-        //if we can check out is slightly a little more complicated
-        //if the stat operation failed then we cant check out
-        //if the stat operation succeeded then we need to make sure that it is currently checked in and its not out of date
-        if (success == false)
-        {
-            documentInfo.m_bSourceControl_CanCheckOut = false;
-        }
-        else
-        {
-            documentInfo.m_bSourceControl_CanCheckOut = fileInfo.IsManaged() && !fileInfo.HasFlag(AzToolsFramework::SCF_OutOfDate);
-
-            documentInfo.m_bSourceControl_CanCheckOut = fileInfo.HasFlag(AzToolsFramework::SCF_MultiCheckOut) || documentInfo.m_bSourceControl_CanCheckOut;
-        }
-
-        if (!documentInfo.m_bSourceControl_Ready)
-        {
-            QMessageBox::warning(m_pLUAEditorMainWindow, "Warning", "Perforce shows that it's not ready.");
-        }
-        if (!documentInfo.m_bSourceControl_CanWrite)
-        {
-            if (!documentInfo.m_sourceControlInfo.HasFlag(AzToolsFramework::SCF_OpenByUser))
-            {
-                QMessageBox::warning(m_pLUAEditorMainWindow, "Warning", "This file is ReadOnly you cannot write to this file.");
-            }
-        }
-        else if (!documentInfo.m_bSourceControl_CanCheckOut)
-        {
-            if (documentInfo.m_sourceControlInfo.m_status == AzToolsFramework::SCS_ProviderIsDown)
-            {
-                QMessageBox::warning(m_pLUAEditorMainWindow, "Warning", "Perforce Is Down.\nFile will be saved.\nYou must reconcile with Perforce later!");
-            }
-            else if (documentInfo.m_sourceControlInfo.m_status == AzToolsFramework::SCS_ProviderError)
-            {
-                QMessageBox::warning(m_pLUAEditorMainWindow, "Warning", "Perforce encountered an error.\nFile will be saved.\nYou must reconcile with Perforce later!");
-            }
-            else if (documentInfo.m_sourceControlInfo.m_status == AzToolsFramework::SCS_CertificateInvalid)
-            {
-                QMessageBox::warning(m_pLUAEditorMainWindow, "Warning", "Perforce Connection is not trusted.\nFile will be saved.\nYou must reconcile with Perforce later!");
-            }
-            else if (!documentInfo.m_sourceControlInfo.HasFlag(AzToolsFramework::SCF_OpenByUser))
-            {
-                QMessageBox::warning(m_pLUAEditorMainWindow, "Warning", "Perforce says that you cannot write to this file.");
-            }
-        }
-
-        if (m_pLUAEditorMainWindow)
-        {
-            m_pLUAEditorMainWindow->OnDocumentInfoUpdated(documentInfo);
-        }
-    }
-
-
     void Context::OnReloadDocument(const AZStd::string assetId)
     {
-        auto documentInfoIter = FindDocumentInfo(assetId);
-        AZ_TracePrintf(LUAEditorDebugName, "OnReloadDocument() ENTRY user queing reload for assetId '%s'\n", assetId.c_str());
-
-        AZ_Assert(documentInfoIter.has_value(), "Invalid document lookup.");
-        DocumentInfo& documentInfo = documentInfoIter.value()->second;
-        documentInfo.m_bDataIsLoaded = false;
-        if (m_pLUAEditorMainWindow)
+        if (!LoadDocumentData(assetId) && m_pLUAEditorMainWindow)
         {
-            m_pLUAEditorMainWindow->OnDocumentInfoUpdated(documentInfo);
+            m_pLUAEditorMainWindow->statusBar()->showMessage(
+                QObject::tr("Unable to reload %1").arg(QString::fromUtf8(assetId.c_str())), 5000);
         }
-
-        AZ_TracePrintf(LUAEditorDebugName, "OnReloadDocument() Beginning asset load.\n");
-
-        // while we're reading it, fetch the perforce information for it:
-        // AZ_TracePrintf("Debug","    ++m_numOutstandingOperations %d\n",__LINE__);
-        ++m_numOutstandingOperations;
-        using SCCommandBus = AzToolsFramework::SourceControlCommandBus;
-        SCCommandBus::Broadcast(&SCCommandBus::Events::GetFileInfo,
-            assetId.c_str(),
-            AZStd::bind(&Context::PerforceStatResponseCallback,
-            this,
-            AZStd::placeholders::_1,
-            AZStd::placeholders::_2,
-            assetId)
-            );
-
-        AZ_TracePrintf(LUAEditorDebugName, "OnReloadDocument() Queuing bind bus relay.\n");
-        ++m_numOutstandingOperations;
-
-        // Load the document
-        bool isLoaded = false;
-        AZ::IO::SystemFile luaFile;
-        if (luaFile.Open(assetId.c_str(), AZ::IO::SystemFile::SF_OPEN_READ_ONLY))
-        {
-            documentInfo.m_scriptAsset.resize(luaFile.Length());
-            luaFile.Read(documentInfo.m_scriptAsset.size(), documentInfo.m_scriptAsset.data());
-            isLoaded = true;
-            luaFile.Close();
-        }
-
-        Context::DataLoadDoneCallback(isLoaded, documentInfo.m_assetId);
     }
-
 
     void Context::OpenMostRecentDocumentView()
     {
@@ -1453,55 +1180,23 @@ namespace LUAEditor
             return;
         }
 
-        uint64_t modTime = m_fileIO->ModificationTime(assetId.c_str());
-
         DocumentInfo info;
         info.m_assetName = assetId;
         AZ::StringFunc::Path::GetFullFileName(assetId.c_str(), info.m_displayName);
         info.m_assetId = normalizedAssetId;
-        info.m_bSourceControl_BusyGettingStats = true;
-        info.m_bSourceControl_BusyGettingStats = false;
-        info.m_bSourceControl_CanWrite = true;
-        info.m_lastKnownModTime = modTime;
-        info.m_bIsModified = false;
 
-        // load the script source
-        auto infoIter = m_documentInfoMap.insert(AZStd::make_pair(info.m_assetId, info)).first;
-
-        // now open a view that will end up with its info (the view will have a progress bar on it as it loads)
+        m_documentInfoMap.insert(AZStd::make_pair(info.m_assetId, info));
         m_pLUAEditorMainWindow->OnOpenLUAView(info);
+        if (!LoadDocumentData(normalizedAssetId))
         {
-            // while we're reading it, fetch the perforce information for it:
-            //AZ_TracePrintf("Debug","    ++m_numOutstandingOperations %d\n",__LINE__);
-            ++m_numOutstandingOperations;
-            using SCCommandBus = AzToolsFramework::SourceControlCommandBus;
-            SCCommandBus::Broadcast(&SCCommandBus::Events::GetFileInfo,
-                assetId.c_str(),
-                AZStd::bind(&Context::PerforceStatResponseCallback,
-                this,
-                AZStd::placeholders::_1,
-                AZStd::placeholders::_2,
-                assetId)
-                );
+            OnCloseDocument(normalizedAssetId);
+            if (errorOnNotFound)
+            {
+                QMessageBox::warning(m_pLUAEditorMainWindow, QObject::tr("Open failed"),
+                    QObject::tr("Unable to read %1").arg(QString::fromUtf8(assetId.c_str())));
+            }
+            return;
         }
-
-        //AZ_TracePrintf("Debug","    ++m_numOutstandingOperations %d\n",__LINE__);
-        ++m_numOutstandingOperations;
-
-        //////////////////////////////////////////////////////////////////////////
-        // Load in places
-        bool isLoaded = false;
-        AZ::IO::SystemFile luaFile;
-        if (luaFile.Open(assetId.c_str(), AZ::IO::SystemFile::SF_OPEN_READ_ONLY))
-        {
-            infoIter->second.m_scriptAsset.resize(luaFile.Length());
-            luaFile.Read(infoIter->second.m_scriptAsset.size(), infoIter->second.m_scriptAsset.data());
-            isLoaded = true;
-            luaFile.Close();
-        }
-
-        DataLoadDoneCallback(isLoaded, normalizedAssetId);
-        //////////////////////////////////////////////////////////////////////////
 
         if (m_queuedOpenRecent)
         {
