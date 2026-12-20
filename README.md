@@ -2,7 +2,7 @@
 
 The O3DE Lua editor and debugger for ordinary Lua programs on **macOS, Apple Silicon**. Open a folder, edit Lua files, and run or debug them in a separate LuaIDERunner process. The application keeps the original Qt editor, docking system, breakpoint gutter, stack, locals and watch panels. All required O3DE source is here. You can build and run it without an engine checkout, registered project, game, Editor or Asset Processor.
 
-[Quick start](docs/quick-start.md) · [Build guide](docs/building.md) · [Tests](docs/testing.md) · [Limitations](docs/known-limitations.md) · [Extraction report](docs/report.md)
+[Quick start](docs/quick-start.md) · [Build guide](docs/building.md) · [Tests](docs/testing.md) · [Limitations](docs/known-limitations.md) · [Editor roadmap](ROADMAP.md) · [Extraction report](docs/report.md)
 
 ## Build and launch
 
