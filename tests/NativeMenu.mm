@@ -1,6 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 #import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
 #include <QMenu>
+
+void pressNativeCommandW(QWidget* window)
+{
+    // Send the shortcut through AppKit in this process, even when the test
+    // is running in the background.
+    NSWindow* target = [reinterpret_cast<NSView*>(window->winId()) window];
+    NSEvent* event = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                      location:NSZeroPoint
+                                 modifierFlags:NSEventModifierFlagCommand
+                                     timestamp:NSProcessInfo.processInfo.systemUptime
+                                  windowNumber:target.windowNumber
+                                       context:nil
+                                    characters:@"w"
+                   charactersIgnoringModifiers:@"w"
+                                     isARepeat:NO
+                                       keyCode:kVK_ANSI_W];
+    [NSApp sendEvent:event];
+}
 
 void openNativeMenu(QMenu* menu)
 {

@@ -14,7 +14,6 @@
 #include <AzCore/std/containers/map.h>
 
 #include <AzFramework/Network/IRemoteTools.h>
-#include <QFileSystemModel>
 #include <AzToolsFramework/UI/LegacyFramework/UIFrameworkAPI.h>
 #include <AzToolsFramework/UI/LegacyFramework/MainWindowSavedState.h>
 #include <AzToolsFramework/UI/Logging/LogPanel_Panel.h>
@@ -65,6 +64,7 @@ namespace LUAEditor
     class LUAEditorSettingsDialog;
     class DebugAttachmentButtonAction;
     class RunController;
+    class WorkspacePanel;
 
     //////////////////////////////////////////////////////////////////////////
     //Main Window
@@ -184,13 +184,13 @@ namespace LUAEditor
     private:
         AZStd::string m_currentTabContextMenuUUID;
 
+        WorkspacePanel* m_workspace = nullptr;
         QString m_scriptDirectory;
+        QString ScriptDirectory() const;
+        void RememberScriptDirectory(const QString& file);
 
         AZStd::vector<FindResultsBlockInfo> m_dProcessFindListClicked;
         void OnDataLoadedAndSet(const DocumentInfo& info, LUAViewWidget* pLUAViewWidget) override;
-
-        QFileSystemModel* m_fileModel = nullptr;
-        void SetWorkspaceFolder(const QString& root);
 
         QAction* m_actionClearRecentFiles;
 
@@ -201,7 +201,7 @@ namespace LUAEditor
         void UpdateOpenRecentMenu();
     public:
 
-        void SetupLuaFilesPanel();
+        void RestoreFolder();
         void OpenFolder(const QString& path);
         void OpenFile(const QString& path);
 
@@ -390,7 +390,7 @@ namespace LUAEditor
         AZ_CLASS_ALLOCATOR(LUAEditorMainWindowSavedState, AZ::SystemAllocator);
 
         AZStd::vector<AZStd::string> m_openAssetIds;
-        bool m_bAutocompleteEnabled;
+        bool m_bAutocompleteEnabled = true;
         bool m_bAutoReloadUnmodifiedFiles = false;
 
         LUAEditorMainWindowSavedState() {}

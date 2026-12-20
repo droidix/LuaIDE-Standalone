@@ -54,6 +54,31 @@ io.stderr:write('stderr from Lua')
     env = dict(os.environ, HOME=folder, CFFIXED_USER_HOME=folder, TMPDIR=folder + '/', LUAIDE_TEST_SCRIPT=str(fixture))
     env.setdefault('QT_QPA_PLATFORM', 'offscreen')
     env['LUAIDE_TEST_MODE'] = sys.argv[2] if len(sys.argv) > 2 else 'editor'
+    if env['LUAIDE_TEST_MODE'] == 'workspace':
+        def step(name, *paths):
+            print('Workspace check', name, flush=True)
+            # Neither the process directory nor HOME is the loose script's directory.
+            launch(dict(env, LUAIDE_WORKSPACE_STEP=name), home / 'scripts', *paths)
+
+        home = Path(folder)
+        project = home / 'one/Map'
+        (project / 'src/lib').mkdir(parents=True)
+        (project / 'src/lib/init.lua').write_text('return 1\n')
+        (project / 'entry.lua').write_text('print("project", ...)\n')
+        (home / 'alias').symlink_to(project, target_is_directory=True)
+        loose = workspace / 'loose.lua'
+        loose.write_text('local f = assert(io.open("marker"))\nprint(f:read("a"), #arg)\n')
+        step('fresh')
+        step('switch')
+        step('restored')
+        project.rename(home / 'offline')
+        step('unavailable', loose)
+        step('cleared')
+        step('closed')
+        step('no-restore')
+        step('explicit', project, loose)
+        step('no-tabs')
+        sys.exit(0)
     if env['LUAIDE_TEST_MODE'] == 'busy':
         listener = socket.socket()
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -66,24 +91,35 @@ io.stderr:write('stderr from Lua')
         settings.parent.mkdir(parents=True)
         settings.write_text('[workspace]\nfolder=/\n')
 
-        def open_dialog(expected, script='', *, argument=None, recent=''):
+        def open_dialog(expected, script='', *, argument=None, recent='', root=''):
             options = dict(env, LUAIDE_TEST_OPEN_DIR=str(expected), LUAIDE_TEST_SCRIPT=str(script),
-                           LUAIDE_TEST_RECENT=str(recent))
+                           LUAIDE_TEST_RECENT=str(recent), LUAIDE_TEST_PROJECT=str(root))
             launch(options, '/', *([argument] if argument else []))
 
+        open_dialog(folder)
+        settings.write_text(f'[workspace]\nfolder={workspace}\n')
         open_dialog(folder, fixture)
         open_dialog(folder, workspace / 'relative.lua')
         open_dialog(workspace)
         open_dialog(folder, argument=fixture)
         open_dialog(workspace, recent=workspace / 'relative.lua')
         project = fixture.parent / 'scripts'
-        open_dialog(project, fixture, argument=project)
-        open_dialog(project)
+        # Upgrade an explicit projectFolder and normalize its history entry.
+        alias = fixture.parent / 'project alias'
+        alias.symlink_to(project, target_is_directory=True)
+        settings.write_text(f'[workspace]\nprojectFolder={alias}\n')
+        open_dialog(project, fixture, root=project)
+        open_dialog(project, root=project)
         # An intentional selection of / still counts as a project.
-        open_dialog('/', fixture, argument='/')
-        open_dialog('/')
+        open_dialog('/', fixture, argument='/', root='/')
+        open_dialog('/', root='/')
         sys.exit(0)
-    folders = [fixture.parent / 'scripts'] if env['LUAIDE_TEST_MODE'] == 'editor' else []
+    folders = []
+    if env['LUAIDE_TEST_MODE'] == 'editor':
+        folders.append(fixture.parent / 'scripts')
+    elif env['LUAIDE_TEST_MODE'] in ('execution', 'program', 'persistence', 'chunks'):
+        # These cases configure project-relative entries and working directories.
+        folders.append(fixture.parent)
     launch(env, fixture.parent, *folders, fixture)
     if env['LUAIDE_TEST_MODE'] == 'persistence':
         # Older profiles serialized the entire application entity, including

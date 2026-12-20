@@ -37,11 +37,11 @@
 #include "LUAEditorView.hxx"
 #include "RecentFiles.h"
 #include "RunController.h"
+#include "WorkspacePanel.h"
 #include "DocumentPath.h"
 #include "WatchesPanel.hxx"
 
 #include <AzCore/Component/ComponentApplicationBus.h>
-#include <AzQtComponents/Components/FilteredSearchWidget.h>
 #include <AzQtComponents/Components/StyleManager.h>
 #include <Source/LUA/ui_LUAEditorMainWindow.h>
 
@@ -95,7 +95,6 @@ namespace LUAEditor
         m_gui = azcreate(Ui::LUAEditorMainWindow, ());
         m_gui->setupUi(this);
         m_runner = new RunController(this, m_gui->m_dockLog);
-        SetupLuaFilesPanel();
         m_gui->menuView->addAction(m_runner->OutputDock()->toggleViewAction());
         m_gui->action_execute->setShortcuts({ QKeySequence("Alt+F5"), QKeySequence("Ctrl+F5") });
         m_gui->actionRestart->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
@@ -129,6 +128,19 @@ namespace LUAEditor
 
         m_ptrFindDialog = aznew LUAEditorFindDialog(this);
         m_settingsDialog = aznew LUAEditorSettingsDialog(this);
+
+        m_workspace = new WorkspacePanel(m_gui->luaFilesDockWidget, m_gui->actionOpenFolder,
+            m_gui->menuRecentFolders, m_gui->actionCloseFolder);
+        connect(m_workspace, &WorkspacePanel::FileRequested, this, &LUAEditorMainWindow::OpenFile);
+        connect(m_workspace, &WorkspacePanel::ProjectSettingsRequested, m_runner, &RunController::Configure);
+        connect(m_workspace, &WorkspacePanel::FolderChanged, m_runner, &RunController::SetFolder);
+        configure->setEnabled(false);
+        connect(m_workspace, &WorkspacePanel::FolderChanged, this, [this, configure](const QString& root)
+        {
+            configure->setEnabled(!root.isEmpty());
+            m_scriptDirectory = root;
+        });
+        connect(m_settingsDialog, &LUAEditorSettingsDialog::WorkspacePreferencesChanged, m_workspace, &WorkspacePanel::ApplyPreferences);
 
         actionTabForwards = new QAction(tr("Next Document Tab"), this);
         actionTabBackwards = new QAction(tr("Previous Document Tab"), this);
@@ -227,8 +239,6 @@ namespace LUAEditor
         }
 
         OnRemoteToolsEndpointListChanged();
-
-        QTimer::singleShot(0, this, SLOT(RestoreWindowState()));
 
         m_gui->watchDockWidget->toggleViewAction()->setIcon(QIcon(":/general/watch_window"));
         m_gui->stackDockWidget->toggleViewAction()->setIcon(QIcon(":/general/callstack"));
@@ -393,80 +403,30 @@ namespace LUAEditor
 
     }
 
-    void LUAEditorMainWindow::SetupLuaFilesPanel()
+    void LUAEditorMainWindow::RestoreFolder()
     {
-        if (m_fileModel)
-        {
-            return;
-        }
-
-        m_fileModel = new QFileSystemModel(this);
-        m_fileModel->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
-        m_fileModel->setNameFilterDisables(false);
-        m_fileModel->setNameFilters({ "*.lua" });
-        auto* tree = m_gui->m_assetBrowserTreeView;
-        tree->setModel(m_fileModel);
-        for (int column = 1; column < m_fileModel->columnCount(); ++column)
-        {
-            tree->hideColumn(column);
-        }
-        tree->setHeaderHidden(true);
-        connect(tree, &QTreeView::doubleClicked, this, [this](const QModelIndex& index)
-        {
-            if (!m_fileModel->isDir(index))
-            {
-                OpenFile(m_fileModel->filePath(index));
-            }
-        });
-        connect(m_gui->m_assetBrowserSearchWidget, &AzQtComponents::FilteredSearchWidget::TextFilterChanged,
-            this, [this](const QString& text) { m_fileModel->setNameFilters({ "*" + text + "*.lua" }); });
-
-        auto openFolder = new QAction(tr("Open &Folder…"), this);
-        openFolder->setObjectName("actionOpenFolder");
-        m_gui->menuFile->insertAction(m_gui->actionOpen, openFolder);
-        connect(openFolder, &QAction::triggered, this, [this]()
-        {
-            OpenFolder(QFileDialog::getExistingDirectory(this, tr("Open Folder"), m_fileModel->rootPath()));
-        });
-        // Older builds saved the working directory, often / under Finder. Only
-        // explicit folder choices use the new key, so choosing / still works.
-        QSettings settings;
-        const auto legacy = settings.value("workspace/folder").toString();
-        const auto fallback = legacy == QDir::rootPath() ? QString{} : legacy;
-        const QFileInfo project(settings.value("workspace/projectFolder", fallback).toString());
-        if (project.isAbsolute() && project.isDir())
-        {
-            SetWorkspaceFolder(project.canonicalFilePath());
-            return;
-        }
-
-        SetWorkspaceFolder(QDir::home().canonicalPath());
-        const QFileInfo lastScript(ReadRecentFiles().value(0));
-        if (lastScript.isAbsolute() && lastScript.dir().exists())
-        {
-            m_scriptDirectory = lastScript.absolutePath();
-        }
-    }
-
-    void LUAEditorMainWindow::SetWorkspaceFolder(const QString& root)
-    {
-        m_gui->m_assetBrowserTreeView->setRootIndex(m_fileModel->setRootPath(root));
-        m_scriptDirectory = root;
-        m_runner->SetFolder(root);
+        m_workspace->RestoreFolder();
     }
 
     void LUAEditorMainWindow::OpenFolder(const QString& path)
     {
-        const QFileInfo folder(path);
-        if (!folder.isDir())
+        m_workspace->OpenFolder(path);
+    }
+
+    void LUAEditorMainWindow::RememberScriptDirectory(const QString& file)
+    {
+        m_scriptDirectory = QFileInfo(file).absolutePath();
+        QSettings().setValue("workspace/filePickerDirectory", m_scriptDirectory);
+    }
+
+    QString LUAEditorMainWindow::ScriptDirectory() const
+    {
+        if (!m_scriptDirectory.isEmpty() && QDir(m_scriptDirectory).exists())
         {
-            return;
+            return m_scriptDirectory;
         }
-        const QString root = folder.canonicalFilePath();
-        SetWorkspaceFolder(root);
-        QSettings().setValue("workspace/projectFolder", root);
-        m_gui->luaFilesDockWidget->show();
-        m_gui->luaFilesDockWidget->raise();
+        const QString last = QSettings().value("workspace/filePickerDirectory").toString();
+        return QDir::isAbsolutePath(last) && QDir(last).exists() ? last : QDir::homePath();
     }
 
     void LUAEditorMainWindow::OpenFile(const QString& path)
@@ -479,7 +439,7 @@ namespace LUAEditor
         {
             return;
         }
-        m_scriptDirectory = QFileInfo(file).absolutePath();
+        RememberScriptDirectory(file);
         AddRecentFile(file);
         UpdateOpenRecentMenu();
     }
@@ -871,7 +831,7 @@ namespace LUAEditor
     void LUAEditorMainWindow::OnFileMenuOpen()
     {
         const auto files = QFileDialog::getOpenFileNames(this, tr("Open Lua Script"),
-            m_scriptDirectory, tr("Lua scripts (*.lua);;All files (*)"));
+            ScriptDirectory(), tr("Lua scripts (*.lua);;All files (*)"));
         for (const auto& path : files)
         {
             OpenFile(path);
@@ -1528,6 +1488,7 @@ namespace LUAEditor
         // build state and store it.
 
         auto newState = AZ::UserSettings::CreateFind<LUAEditorMainWindowSavedState>(AZ_CRC_CE("LUA EDITOR MAIN WINDOW STATE"), AZ::UserSettings::CT_LOCAL);
+        m_workspace->SaveExpansion();
         newState->Init(saveState(), saveGeometry());
 
         newState->m_bAutocompleteEnabled = m_bAutocompleteEnabled;
@@ -1585,9 +1546,13 @@ namespace LUAEditor
             QByteArray editorGeomData((const char*)pEditorMainSavedState->m_windowGeometry.data(), (int)pEditorMainSavedState->m_windowGeometry.size());
             QByteArray editorStateData((const char*)pEditorMainSavedState->GetWindowState().data(), (int)pEditorMainSavedState->GetWindowState().size());
 
-            for (const auto& assetId : pEditorMainSavedState->m_openAssetIds)
+            const bool restoreFiles = WorkspacePreferences::Load().restoreOpenFiles;
+            if (restoreFiles)
             {
-                Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnLoadDocument, assetId, false);
+                for (const auto& assetId : pEditorMainSavedState->m_openAssetIds)
+                {
+                    Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnLoadDocument, assetId, false);
+                }
             }
 
             restoreGeometry(editorGeomData);
@@ -1602,7 +1567,7 @@ namespace LUAEditor
             OnAutocompleteChanged(m_bAutocompleteEnabled);
 
             auto pWindowSavedState = AZ::UserSettings::Find<AzToolsFramework::MainWindowSavedState>(AZ_CRC_CE("INNER_LUA_WINDOW"), AZ::UserSettings::CT_LOCAL);
-            if (pWindowSavedState)
+            if (restoreFiles && pWindowSavedState)
             {
                 // restore state.
                 QByteArray windowGeomData((const char*)pWindowSavedState->m_windowGeometry.data(), (int)pWindowSavedState->m_windowGeometry.size());
@@ -1712,13 +1677,13 @@ namespace LUAEditor
     bool LUAEditorMainWindow::OnFileSaveDialog(const AZStd::string& assetName, AZStd::string& newAssetName)
     {
         const QString name = QFileDialog::getSaveFileName(this, tr("Save File {%1}").arg(QString::fromUtf8(assetName.c_str())),
-            m_scriptDirectory, QString("*.lua"));
+            ScriptDirectory(), QString("*.lua"));
         if (name.isEmpty())
         {
             return false;
         }
 
-        m_scriptDirectory = QFileInfo(name).absolutePath();
+        RememberScriptDirectory(name);
         newAssetName = DocumentPath(name).toUtf8().constData();
 
         return true;
@@ -1733,6 +1698,12 @@ namespace LUAEditor
     // LUAEditorMainWindow Messages
     void LUAEditorMainWindow::OnFocusInEvent(const AZStd::string& assetId)
     {
+        // A closed dock can still receive focus while it awaits deleteLater().
+        if (!m_dOpenLUAView.contains(assetId))
+        {
+            return;
+        }
+
         m_lastFocusedAssetId = assetId;
 
         if (!m_bIgnoreFocusRequests)

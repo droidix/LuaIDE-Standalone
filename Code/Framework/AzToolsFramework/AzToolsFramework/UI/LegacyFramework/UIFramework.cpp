@@ -465,9 +465,10 @@ namespace AzToolsFramework
             return;
         }
 
-        // save current project specific and global settings in case shutdown is a crash.
+        // Collect open tabs and dock visibility before serializing the settings
+        // and before CheckOkayToShutDown hides the editor.
+        LegacyFramework::CoreMessageBus::Broadcast(&LegacyFramework::CoreMessageBus::Events::OnSaveState);
         AZ::UserSettingsComponentRequestBus::Broadcast(&AZ::UserSettingsComponentRequestBus::Events::Save);
-
 
         CheckForReadyToQuit();
     }
@@ -487,7 +488,6 @@ namespace AzToolsFramework
             return;
         }
 
-        LegacyFramework::CoreMessageBus::Broadcast(&LegacyFramework::CoreMessageBus::Events::OnSaveState);
         LegacyFramework::CoreMessageBus::Broadcast(&LegacyFramework::CoreMessageBus::Events::OnDestroyState);
 
         // we successfully got permission to quit!

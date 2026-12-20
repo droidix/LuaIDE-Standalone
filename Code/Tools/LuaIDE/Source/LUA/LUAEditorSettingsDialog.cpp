@@ -20,14 +20,17 @@
 #include "LUAEditorMainWindow.hxx"
 #include "LUAEditorContextMessages.h"
 #include "LUAEditorBlockState.h"
+#include "WorkspacePreferences.h"
 
 #include <Source/LUA/ui_LUAEditorSettingsDialog.h>
 
+#include <QCheckBox>
+#include <QFormLayout>
+#include <QGroupBox>
 #include <QPushButton>
-
-namespace
-{
-}
+#include <QRadioButton>
+#include <QSpinBox>
+#include <QTabWidget>
 
 namespace LUAEditor
 {
@@ -64,8 +67,35 @@ namespace LUAEditor
         m_gui->propertyEditor->ExpandAll();
         m_gui->propertyEditor->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
 
+        auto* startup = new QGroupBox(tr("Startup"));
+        auto* form = new QFormLayout(startup);
+        m_restoreFolder = new QRadioButton(tr("Restore last open folder"));
+        m_restoreFolder->setObjectName("restoreFolder");
+        m_startWithoutFolder = new QRadioButton(tr("Start without a folder"));
+        m_startWithoutFolder->setObjectName("startWithoutFolder");
+        m_restoreOpenFiles = new QCheckBox(tr("Restore open files"));
+        m_restoreOpenFiles->setObjectName("restoreOpenFiles");
+        m_restoreExpansion = new QCheckBox(tr("Restore folder expansion state"));
+        m_restoreExpansion->setObjectName("restoreExpansion");
+        m_recentLimit = new QSpinBox();
+        m_recentLimit->setObjectName("recentFolderLimit");
+        m_recentLimit->setRange(0, WorkspacePreferences::MaxRecentFolders);
+        form->addRow(m_restoreFolder);
+        form->addRow(m_startWithoutFolder);
+        form->addRow(m_restoreOpenFiles);
+        form->addRow(m_restoreExpansion);
+        form->addRow(tr("Recent folder limit"), m_recentLimit);
+        ReadStartupSettings();
+
+        auto* general = new QWidget();
+        auto* generalLayout = new QVBoxLayout(general);
+        generalLayout->addWidget(startup);
+        generalLayout->addStretch();
+        auto* tabs = new QTabWidget(this);
+        tabs->addTab(general, tr("General"));
+        tabs->addTab(m_gui->propertyEditor, tr("Editor"));
         auto* layout = new QVBoxLayout(this);
-        layout->addWidget(m_gui->propertyEditor);
+        layout->addWidget(tabs);
 
         auto* hlayout = new QHBoxLayout();
         hlayout->addWidget(m_gui->applyButton);
@@ -78,14 +108,33 @@ namespace LUAEditor
 
         QObject::connect(m_gui->saveButton, &QPushButton::clicked, this, &LUAEditorSettingsDialog::OnSave);
         QObject::connect(m_gui->saveCloseButton, &QPushButton::clicked, this, &LUAEditorSettingsDialog::OnSaveClose);
-        QObject::connect(m_gui->cancelButton, &QPushButton::clicked, this, &LUAEditorSettingsDialog::OnCancel);
+        QObject::connect(m_gui->cancelButton, &QPushButton::clicked, this, &LUAEditorSettingsDialog::reject);
         QObject::connect(m_gui->applyButton, &QPushButton::clicked, this, &LUAEditorSettingsDialog::OnApply);
 
         setLayout(layout);
     }
 
+    void LUAEditorSettingsDialog::ReadStartupSettings()
+    {
+        const auto preferences = WorkspacePreferences::Load();
+        m_restoreFolder->setChecked(preferences.restoreFolder);
+        m_startWithoutFolder->setChecked(!preferences.restoreFolder);
+        m_restoreOpenFiles->setChecked(preferences.restoreOpenFiles);
+        m_restoreExpansion->setChecked(preferences.restoreExpansion);
+        m_recentLimit->setValue(preferences.recentLimit);
+    }
+
+    WorkspacePreferences LUAEditorSettingsDialog::StartupSettings() const
+    {
+        return { m_restoreFolder->isChecked(), m_restoreOpenFiles->isChecked(),
+            m_restoreExpansion->isChecked(), m_recentLimit->value() };
+    }
+
     void LUAEditorSettingsDialog::OnSave()
     {
+        const auto preferences = StartupSettings();
+        preferences.Save();
+        emit WorkspacePreferencesChanged(preferences, true);
         AZStd::intrusive_ptr<SyntaxStyleSettings> syntaxStyleSettings = AZ::UserSettings::CreateFind<SyntaxStyleSettings>(AZ_CRC_CE("LUA Editor Text Settings"), AZ::UserSettings::CT_GLOBAL);
 
         m_originalSettings = *syntaxStyleSettings;
@@ -98,11 +147,13 @@ namespace LUAEditor
     void LUAEditorSettingsDialog::OnSaveClose()
     {
         OnSave();
-        close();
+        accept();
     }
 
-    void LUAEditorSettingsDialog::OnCancel()
+    void LUAEditorSettingsDialog::reject()
     {
+        ReadStartupSettings();
+        emit WorkspacePreferencesChanged(StartupSettings(), false);
         AZStd::intrusive_ptr<SyntaxStyleSettings> syntaxStyleSettings = AZ::UserSettings::CreateFind<SyntaxStyleSettings>(AZ_CRC_CE("LUA Editor Text Settings"), AZ::UserSettings::CT_GLOBAL);
 
         if (*syntaxStyleSettings != m_originalSettings)
@@ -112,11 +163,12 @@ namespace LUAEditor
             LUAEditorMainWindowMessages::Bus::Broadcast(&LUAEditorMainWindowMessages::Bus::Events::Repaint);
         }
 
-        close();
+        QDialog::reject();
     }
 
     void LUAEditorSettingsDialog::OnApply()
     {
+        emit WorkspacePreferencesChanged(StartupSettings(), false);
         LUAEditorMainWindowMessages::Bus::Broadcast(&LUAEditorMainWindowMessages::Bus::Events::Repaint);
     }
 
@@ -130,7 +182,7 @@ namespace LUAEditor
     {
         if (event->key() == Qt::Key_Escape)
         {
-            OnCancel();
+            reject();
         }
         else if (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return)
         {

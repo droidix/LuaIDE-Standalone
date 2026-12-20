@@ -12,7 +12,7 @@ LuaIDE already provides syntax highlighting, folding, basic completion and a deb
 
 ## Before LuaLS integration
 
-- [ ] Implement [optional workspace folders and Recent Folders](docs/workspace-folders.md). Start with **No Folder Open**, restore explicitly chosen folders and let users close or switch folders without losing edits. Keep the home directory out of the file tree and project index unless the user selects it.
+- [x] Implement [optional workspace folders and Recent Folders](docs/workspace-folders.md). Start with **No Folder Open**, restore explicitly chosen folders and let users close or switch folders without losing edits. Keep the home directory out of the file tree and project index unless the user selects it.
 
 ## Stage 1. Bundle the official macOS server
 

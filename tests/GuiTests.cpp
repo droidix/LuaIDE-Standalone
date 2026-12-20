@@ -23,6 +23,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPointer>
 #include <QProcess>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -43,6 +44,8 @@
 #include <algorithm>
 
 void openNativeMenu(QMenu* menu);
+void pressNativeCommandW(QWidget* window);
+void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window);
 
 namespace
 {
@@ -74,17 +77,19 @@ namespace
         completer->setCompletionPrefix(previous);
     }
 
+    struct AssertHandler : AZ::Debug::TraceMessageBus::Handler
+    {
+        bool OnPreAssert(const char*, int, const char*, const char* message) override
+        {
+            fail(message);
+        }
+    };
+
     // The IPC listener polls every 10 ms. Leave a main-thread application
     // request open across several polls to catch off-thread use of this bus.
     void verifyApplicationBus()
     {
-        struct AssertHandler : AZ::Debug::TraceMessageBus::Handler
-        {
-            bool OnPreAssert(const char*, int, const char*, const char* message) override
-            {
-                fail(message);
-            }
-        } handler;
+        AssertHandler handler;
         handler.BusConnect();
         LegacyFramework::FrameworkApplicationMessages::Bus::Broadcast(
             [](LegacyFramework::FrameworkApplicationMessages* app)
@@ -175,6 +180,23 @@ namespace
 
     void verifyOpenDialog(LUAEditor::LUAEditorMainWindow* window)
     {
+        const auto project = qEnvironmentVariable("LUAIDE_TEST_PROJECT");
+        auto checkProject = [&]
+        {
+            auto* tree = window->findChild<QTreeView*>("m_assetBrowserTreeView");
+            auto* model = qobject_cast<QFileSystemModel*>(tree->model());
+            if (project.isEmpty() ? model != nullptr : !model || model->rootPath() != QDir(project).canonicalPath())
+            {
+                fail("unexpected workspace before or after opening a file");
+            }
+            auto* history = window->findChild<QMenu*>("menuRecentFolders");
+            if (project.isEmpty() ? history->isEnabled() :
+                !history->isEnabled() || history->actions().first()->data().toString() != QDir(project).canonicalPath())
+            {
+                fail("unexpected project history after migration or opening a file");
+            }
+        };
+        checkProject();
         const auto recent = qEnvironmentVariable("LUAIDE_TEST_RECENT");
         if (!recent.isEmpty())
         {
@@ -182,7 +204,7 @@ namespace
             auto entry = std::ranges::find(actions, QFileInfo(recent).canonicalFilePath(), &QAction::text);
             if (entry == actions.end())
             {
-                fail("script missing from Open Recent");
+                fail("script missing from Recent Files");
             }
             (*entry)->trigger();
         }
@@ -217,6 +239,20 @@ namespace
         {
             fail("File > Open did not open the selected script");
         }
+        checkProject();
+    }
+
+    void respondToSavePrompt(QTimer& timer, QWidget* window, const char* button)
+    {
+        QObject::connect(&timer, &QTimer::timeout, &timer, [&timer, window, button] {
+            auto* dialog = window->findChild<QDialog*>("SaveChangesDialog");
+            if (dialog && dialog->isVisible())
+            {
+                timer.stop();
+                dialog->findChild<QPushButton*>(button)->click();
+            }
+        });
+        timer.start(10);
     }
 
     void verifyReadOnlySaveAs(LUAEditor::LUAEditorMainWindow* window, const QString& path)
@@ -247,15 +283,7 @@ namespace
         }
 
         QTimer cancelSave;
-        QObject::connect(&cancelSave, &QTimer::timeout, window, [&] {
-            auto* dialog = window->findChild<QDialog*>("SaveChangesDialog");
-            if (dialog && dialog->isVisible())
-            {
-                cancelSave.stop();
-                dialog->findChild<QPushButton*>("CancelButton")->click();
-            }
-        });
-        cancelSave.start(10);
+        respondToSavePrompt(cancelSave, window, "CancelButton");
         const bool closed = view->luaDockWidget()->close();
         if (cancelSave.isActive())
         {
@@ -264,6 +292,16 @@ namespace
         if (closed || window->GetCurrentView() != view || !view->luaDockWidget()->isVisible() || !view->IsModified())
         {
             fail("Cancel did not keep the modified read-only tab open");
+        }
+
+        QApplication::setActiveWindow(window->window());
+        editor->setFocus();
+        cancelSave.start();
+        QTest::keyClick(editor, Qt::Key_W, Qt::ControlModifier);
+        if (cancelSave.isActive() || window->GetCurrentView() != view || !view->IsModified() ||
+            !editor->toPlainText().startsWith("-- unsaved "))
+        {
+            fail("Command+W skipped the save prompt or lost edits on Cancel");
         }
 
         QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
@@ -317,6 +355,77 @@ namespace
         }
     }
 
+    void verifyCloseTabs(LUAEditor::LUAEditorMainWindow* window, const QString& path)
+    {
+        using namespace LUAEditor;
+        AssertHandler handler;
+        handler.BusConnect();
+        QApplication::setActiveWindow(window->window());
+        auto* first = window->GetCurrentView();
+        window->OpenFile(QFileInfo(path).absolutePath() + "/scripts/hello.lua");
+        if (!QTest::qWaitFor([&] { return window->GetAllViews().size() == 2 &&
+                window->GetCurrentView() && window->GetCurrentView() != first; }, 2000))
+        {
+            fail("second writable tab missing");
+        }
+
+        auto* close = window->findChild<QAction*>("actionClose");
+        auto closeFocusedTab = [&](bool shortcut)
+        {
+            QPointer<LUAViewWidget> closing = window->GetCurrentView();
+            auto* text = closing ? closing->findChild<LUAEditorPlainTextEdit*>() : nullptr;
+            if (!text || text->isReadOnly() || !text->hasFocus() || !close || !close->isEnabled())
+            {
+                fail("expected a focused writable editor before close");
+            }
+
+            // Normal keyboard input initializes the completion popup. Its
+            // destruction can cause a final focus change during tab deletion.
+            QTest::keyClick(text, Qt::Key_Right);
+            if (!shortcut)
+            {
+                close->trigger();
+            }
+            else if (QApplication::platformName() == "cocoa")
+            {
+                pressNativeCommandW(window->window());
+            }
+            else
+            {
+                QTest::keyClick(text, Qt::Key_W, Qt::ControlModifier);
+            }
+
+            // Removing the tab from the document map precedes Qt's deleteLater.
+            if (!QTest::qWaitFor([&] { return closing.isNull(); }, 2000) || !window->isVisible())
+            {
+                fail("expected only the closing tab to be destroyed");
+            }
+        };
+
+        closeFocusedTab(true);
+        if (!QTest::qWaitFor([&] { return window->GetCurrentView() == first && window->GetAllViews().size() == 1; }, 2000))
+        {
+            fail("Command+W did not return to the remaining editor");
+        }
+
+        QTest::keyClicks(first->findChild<LUAEditorPlainTextEdit*>(), "-- edited ");
+        const QString edited = first->GetText();
+        QTimer save;
+        respondToSavePrompt(save, window, "SaveButton");
+        closeFocusedTab(true);
+        if (save.isActive() || close->isEnabled() || window->GetCurrentView() || !window->GetAllViews().empty())
+        {
+            fail("closing the last tab did not prompt for changes and leave an empty editor window");
+        }
+        window->OpenFile(path);
+        if (!QTest::qWaitFor([&] { return window->GetCurrentView() && window->GetCurrentView()->GetText() == edited; }, 2000))
+        {
+            fail("reopening the script after Command+W and Save did not restore its edits");
+        }
+        closeFocusedTab(false);
+        handler.BusDisconnect();
+    }
+
     void verify()
     {
         using namespace LUAEditor;
@@ -356,6 +465,12 @@ namespace
         {
             fail("resource collection missing");
         }
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "workspace")
+        {
+            verifyWorkspace(window);
+            window->close();
+            return;
+        }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "folders")
         {
             verifyOpenDialog(window);
@@ -386,6 +501,12 @@ namespace
             fail("active document or gutters missing");
         }
 
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "close")
+        {
+            verifyCloseTabs(window, path);
+            window->close();
+            return;
+        }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") != "editor")
         {
             verifyDebug(window);
@@ -536,8 +657,11 @@ namespace
         QMimeData data;
         data.setUrls({ QUrl::fromLocalFile(folder) });
         QDropEvent drop(QPointF(), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QPointer<QFileSystemModel> previousModel(model);
         window->dropEvent(&drop);
-        if (!drop.isAccepted() || model->rootPath() != folder || !browser->isVisible() || window->GetAllViews().size() != 1)
+        model = qobject_cast<QFileSystemModel*>(tree->model());
+        if (!drop.isAccepted() || previousModel || !model || model->rootPath() != folder ||
+            !browser->isVisible() || window->GetAllViews().size() != 1)
         {
             fail("dropped folder did not reveal the Lua browser");
         }
@@ -629,10 +753,15 @@ namespace
         find->setText("(?=greeting)");
         findAll(0, 1);
         find->window()->hide();
-        window->OnFileMenuClose();
-        if (!QTest::qWaitFor([&] { return window->GetAllViews().size() == 1; }, 1500))
+        QApplication::setActiveWindow(window->window());
+        lockedEditor->setFocus();
+        QTest::keyClick(lockedEditor, Qt::Key_W, Qt::ControlModifier);
+        if (!QTest::qWaitFor([&] {
+            const auto tabs = window->GetAllViews();
+            return tabs.size() == 1 && tabs.front() == view && window->isVisible();
+        }, 1500))
         {
-            fail("close search target");
+            fail("Command+W did not close only the active editor tab");
         }
         auto* hit = static_cast<LUAEditor::FindResultsBlockInfo*>(matches->findBlockByNumber(2).userData());
         if (!hit)

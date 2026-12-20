@@ -79,20 +79,35 @@ namespace LUAEditor
     void RunController::SetFolder(const QString& path)
     {
         m_folder = path;
-        m_group = "run/" + QUrl::toPercentEncoding(path) + "/";
-        QSettings settings;
-        m_entry = settings.value(m_group + "entry").toString();
-        m_arguments = settings.value(m_group + "arguments").toString();
-        m_workingDirectory = settings.value(m_group + "cwd").toString();
-        if (!IsBusy())
+        // Leave a running child alone, but don't restart it with another
+        // project's arguments or working directory.
+        m_restart = false;
+        m_lastScript.clear();
+        if (path.isEmpty())
         {
-            m_lastScript.clear();
+            m_group.clear();
+            m_entry.clear();
+            m_arguments.clear();
+            m_workingDirectory.clear();
+        }
+        else
+        {
+            m_group = "run/" + QUrl::toPercentEncoding(path) + "/";
+            QSettings settings;
+            m_entry = settings.value(m_group + "entry").toString();
+            m_arguments = settings.value(m_group + "arguments").toString();
+            m_workingDirectory = settings.value(m_group + "cwd").toString();
         }
         emit Changed();
     }
 
     void RunController::Configure()
     {
+        if (m_folder.isEmpty())
+        {
+            return;
+        }
+        const QString project = m_folder;
         QDialog dialog(m_window);
         dialog.setObjectName("runSettings");
         dialog.setWindowTitle(tr("Run and Debug Settings"));
@@ -131,7 +146,7 @@ namespace LUAEditor
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         form->addRow(buttons);
-        if (dialog.exec() == QDialog::Accepted)
+        if (dialog.exec() == QDialog::Accepted && project == m_folder)
         {
             QSettings settings;
             m_entry = entry->text();

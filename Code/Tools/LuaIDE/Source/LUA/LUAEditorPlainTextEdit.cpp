@@ -13,7 +13,6 @@
 #include <Source/LUA/CodeCompletion/LUACompleter.hxx>
 
 #include <Source/LUA/LUAEditorView.hxx>
-#include "LUAEditorContextMessages.h"
 
 #include <QPainter>
 #include <QTextBlock>
@@ -624,14 +623,11 @@ namespace LUAEditor
     {
         if (e->mimeData()->hasUrls())
         {
-            QList<QUrl> urls = e->mimeData()->urls();
-            for (int idx = 0; idx < urls.count(); ++idx)
+            // Let the main window distinguish folders from individual scripts
+            // and update the appropriate history, just like a drop on a dock.
+            if (auto* view = qobject_cast<LUAViewWidget*>(parentWidget()))
             {
-                QString path = urls[idx].toLocalFile();
-                AZ_TracePrintf("Debug", "URL: %s\n", path.toUtf8().data());
-
-                AZStd::string assetId(path.toUtf8().data());
-                Context_DocumentManagement::Bus::Broadcast(&Context_DocumentManagement::Bus::Events::OnLoadDocument, assetId, true);
+                view->dropEvent(e);
             }
         }
         else

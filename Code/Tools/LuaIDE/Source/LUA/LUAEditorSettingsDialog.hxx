@@ -24,8 +24,14 @@ namespace Ui
     class LUAEditorSettingsDialog;
 }
 
+class QCheckBox;
+class QRadioButton;
+class QSpinBox;
+
 namespace LUAEditor
 {
+    struct WorkspacePreferences;
+
     class LUAEditorSettingsDialog 
         : public QDialog
     {
@@ -39,13 +45,23 @@ namespace LUAEditor
 
         void OnSave();
         void OnSaveClose();
-        void OnCancel();
+        void reject() override;
         void OnApply();
+
+    signals:
+        void WorkspacePreferencesChanged(const WorkspacePreferences& preferences, bool save);
 
     private:
 
         void keyPressEvent(QKeyEvent* event) override;
+        void ReadStartupSettings();
+        WorkspacePreferences StartupSettings() const;
 
+        QRadioButton* m_restoreFolder;
+        QRadioButton* m_startWithoutFolder;
+        QCheckBox* m_restoreOpenFiles;
+        QCheckBox* m_restoreExpansion;
+        QSpinBox* m_recentLimit;
         SyntaxStyleSettings m_originalSettings;
         Ui::LUAEditorSettingsDialog* m_gui;
     };

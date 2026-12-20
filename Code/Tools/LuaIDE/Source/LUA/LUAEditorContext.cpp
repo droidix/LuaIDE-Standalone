@@ -38,6 +38,8 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QStatusBar>
+#include <QTimer>
+#include <algorithm>
 #include <regex>
 
 #include "LUAEditorContextInterface.h"
@@ -208,22 +210,6 @@ namespace LUAEditor
         }
 
         RefreshDocuments();
-
-        // Open any files we specified in the command line.
-        if (!m_filesToOpen.empty())
-        {
-            for (const auto& file : m_filesToOpen)
-            {
-                OpenAssetByPhysicalPath(file.c_str());
-            }
-
-            m_filesToOpen.clear();
-        }
-
-        if (m_pLUAEditorMainWindow)
-        {
-            m_pLUAEditorMainWindow->SetupLuaFilesPanel();
-        }
     }
 
     bool Context::OnIPCOpenFiles(const AZStd::string& parameters)
@@ -628,10 +614,6 @@ namespace LUAEditor
             m_filesToOpen.push_back(commandLine->GetMiscValue(i));
         }
         ProvisionalShowAndFocus(forceShow, forceHide);
-        if (m_pLUAEditorMainWindow && !m_filesToOpen.empty())
-        {
-            ApplicationActivated();
-        }
     }
 
     bool Context::OnGetPermissionToShutDown() // until everyone returns true, we can't shut down.
@@ -737,6 +719,21 @@ namespace LUAEditor
                 if (!m_pLUAEditorMainWindow)
                 {
                     m_pLUAEditorMainWindow = aznew LUAEditorMainWindow(m_connectedState);
+                    QTimer::singleShot(0, m_pLUAEditorMainWindow, [this]
+                    {
+                        // Restore the layout and tabs first so explicit launch requests
+                        // keep focus and can reveal a previously hidden Lua Files dock.
+                        m_pLUAEditorMainWindow->RestoreWindowState();
+                        const auto paths = AZStd::move(m_filesToOpen);
+                        if (std::none_of(paths.begin(), paths.end(), [](const auto& path) { return QFileInfo(path.c_str()).isDir(); }))
+                        {
+                            m_pLUAEditorMainWindow->RestoreFolder();
+                        }
+                        for (const auto& path : paths)
+                        {
+                            OpenAssetByPhysicalPath(path.c_str());
+                        }
+                    });
                 }
 
                 m_pLUAEditorMainWindow->show();

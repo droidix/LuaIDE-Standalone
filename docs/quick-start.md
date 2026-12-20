@@ -2,7 +2,11 @@
 
 Unzip the package into a writable folder. Open LuaIDE.app, choose **File → Open Folder** and select the included examples folder. Open hello.lua. Use the Debug menu if macOS reserves a function key.
 
-After a restart, **File → Open** starts in the project folder you chose. Without a project, it uses the folder of the most recent script in **Open Recent**, or your home folder if that location is unavailable.
+To work without a project, use **File → Open…** (⌘O) or drop a script on the editor. The file picker remembers the last script directory separately. Opening or saving a script leaves the workspace unchanged.
+
+Choose **File → Open Folder…** (⇧⌘O) or drop a folder to browse it. Click the folder name above the tree to switch projects. The **…** menu includes **Project Settings…** and **Close Folder**. Closing a folder keeps all open scripts and edits. The **×** only hides the panel. Choose **View → Lua Files** to bring it back.
+
+LuaIDE restores the last open folder by default. In **Settings → General → Startup**, choose **Start without a folder** or adjust open-file restoration, folder expansion and the recent folder limit. **File → Recent Folders** and **File → Recent Files** have separate histories.
 
 LuaIDE marks read-only scripts in the tab title. Use **File → Save As** to create an editable copy. If you change permissions in Finder, switch back to LuaIDE to refresh the tab.
 

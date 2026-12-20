@@ -247,6 +247,9 @@ namespace LUAEditor
 
     LUAViewWidget::~LUAViewWidget()
     {
+        // The editor's completion popup can emit a final focus change when Qt
+        // deletes the editor, after m_gui and the gutter widgets are gone.
+        disconnect(m_gui->m_luaTextEdit, &LUAEditorPlainTextEdit::FocusChanged, this, &LUAViewWidget::OnPlainTextFocusChanged);
         m_gui->m_breakpoints->PreDestruction();
         delete m_Highlighter;
         azdestroy(m_gui);

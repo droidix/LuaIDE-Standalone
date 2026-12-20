@@ -1,6 +1,6 @@
 # Standalone LuaIDE
 
-The O3DE Lua editor and debugger for ordinary Lua programs on **macOS, Apple Silicon**. Open a folder, edit Lua files, and run or debug them in a separate LuaIDERunner process. The application keeps the original Qt editor, docking system, breakpoint gutter, stack, locals and watch panels. All required O3DE source is here. You can build and run it without an engine checkout, registered project, game, Editor or Asset Processor.
+The O3DE Lua editor and debugger for ordinary Lua programs on **macOS, Apple Silicon**. Open a script or a folder and run or debug Lua in a separate LuaIDERunner process. The application keeps the original Qt editor, docking system, breakpoint gutter, stack, locals and watch panels. All required O3DE source is here. You can build and run it without an engine checkout, registered project, game, Editor or Asset Processor.
 
 [Quick start](docs/quick-start.md) · [Build guide](docs/building.md) · [Tests](docs/testing.md) · [Limitations](docs/known-limitations.md) · [Editor roadmap](ROADMAP.md) · [Extraction report](docs/report.md)
 
@@ -21,6 +21,12 @@ open build/LuaIDE.app
 The first configure downloads pinned, hash-checked Qt 6.12.0, Lua 5.5.1, mimalloc and RapidJSON archives. The default CMake generator also works with `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` and `cmake --build build --parallel 5` in a fresh directory. See [building](docs/building.md) for cache, toolchain and package details.
 
 For a relocatable app, close the IDE and run `cmake --build build --target verify_package`. This creates and tests `dist/LuaIDE-1.0.0-macOS-arm64.zip`. Unzip it and open LuaIDE.app. The package includes the runner, Qt frameworks and plugins, license texts and editable examples. It is ad-hoc signed and has no Apple notarization.
+
+## Open a script or folder
+
+Use **File → Open…** (⌘O) to work on a single script. Run and Debug use the active script and its own directory. Press **⌘W** to close the active tab. The **Lua Files** panel starts with **No Folder Open**.
+
+Choose **Open Folder…** (⇧⌘O) for the file tree and per-folder Run and Debug settings. Switch with **File → Recent Folders** or click the folder name above the tree. **File → Close Folder** keeps your tabs, edits and breakpoints. Customize restoration and history in **Settings → General → Startup**. See [workspace folders](docs/workspace-folders.md).
 
 ## Try the debugger
 

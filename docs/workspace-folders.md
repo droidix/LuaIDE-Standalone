@@ -1,8 +1,8 @@
 # Optional workspace folders and Recent Folders
 
-**Proposed design · Before [LuaLS integration](../ROADMAP.md#stage-1-bundle-the-official-macos-server)**
+**Implemented · Before [LuaLS integration](../ROADMAP.md#stage-1-bundle-the-official-macos-server)**
 
-LuaIDE should be ready to edit a single script on first launch. The **Lua Files** panel starts with **No Folder Open**. Only an explicit folder choice creates a workspace. On later launches, LuaIDE restores the folder the user left open by default.
+LuaIDE is ready to edit a single script on first launch. The **Lua Files** panel starts with **No Folder Open**. Only an explicit folder choice creates a workspace. On later launches, LuaIDE restores the folder the user left open by default.
 
 ## What the user sees
 
@@ -36,7 +36,7 @@ When a folder opens, reveal the panel and show its name above the filter and tre
 | --- | --- |
 | Open… (⌘O) | Open individual files. Leave the active folder unchanged. |
 | Open Folder… (⇧⌘O) | Choose a folder. Cancel leaves the current workspace and history untouched. |
-| Recent Files ▸ | Rename the existing **Open Recent** submenu and keep its file history. |
+| Recent Files ▸ | Open a recent script. Keeps the file history from **Open Recent**. |
 | Recent Folders ▸ | Open a recent folder or choose **Clear Recent Folders**. Disable the submenu when empty. |
 | Close Folder | Return to **No Folder Open**. Disable when no folder is active. |
 
@@ -66,11 +66,11 @@ Preserve open tabs, unsaved edits, undo history and breakpoints across both acti
 | Completion and diagnostics | Open scripts and standard libraries | Project files, libraries and host APIs |
 | Search and indexing | Current or open documents only | Folder-wide operations available |
 
-The last two rows describe the intended behavior as language services and folder search arrive. With no workspace, never scan or watch the home directory, working directory or a script's parent as an implicit project.
+**Project Settings…** opens the existing per-folder **Run and Debug Settings**. LuaIDE currently runs the bundled standalone Lua version in both modes. [Host contexts and Lua version selection](../ROADMAP.md#choose-a-lua-version-and-context) are a later roadmap item. The last two rows describe the intended behavior as language services and folder search arrive. With no workspace, LuaIDE never scans or watches the home directory, working directory or a script's parent as an implicit project.
 
 ## Local preferences and history
 
-Under **Settings → General → Startup**, offer **Restore last open folder** (default) or **Start without a folder**. Provide independent controls for restoring open files, restoring folder expansion state and setting the recent folder limit (default 10). Restoring a different set of tabs for each project can come later.
+Under **Settings → General → Startup**, choose **Restore last open folder** (default) or **Start without a folder**. Open files and folder expansion are restored independently and default to on. The recent folder limit defaults to 10. Set it to 0 and save to clear and disable folder history. The open tabs are shared across projects.
 
 - Store the active folder, recent folders and file picker location separately in local preferences. Leave the repository untouched.
 - On upgrade, honor an explicit `workspace/projectFolder` choice. Ignore ambiguous legacy working directories and automatic home-directory defaults.
@@ -79,9 +79,11 @@ Under **Settings → General → Startup**, offer **Restore last open folder** (
 
 ## Acceptance checks
 
-- [ ] Launch with fresh preferences. Confirm the home directory never appears in the panel, even briefly. Open and run a loose script, then restart without acquiring a workspace.
-- [ ] Open a folder, hide the panel and relaunch. Verify the folder remains active. Close the folder, relaunch and verify the empty state with a recent entry.
-- [ ] Switch between folders with a modified tab and a breakpoint. Verify both survive, undo still works and the old project's entry script is no longer selected.
-- [ ] Open two folders with the same name and reopen one through a symlink. Verify distinct labels, ordering, deduplication, the five-row panel limit and the configured menu limit.
-- [ ] Disconnect a volume, restart, reconnect and retry. Verify a failed switch or cancelled picker never displaces a working folder.
-- [ ] Clear folder history and verify Recent Files and the active workspace are unchanged. Test **Start without a folder** with and without an explicit folder argument.
+The [workspace and folders tests](testing.md) cover these scenarios. They simulate a disconnected volume by moving the folder away between launches and putting it back before **Retry**.
+
+- [x] Launch with fresh preferences. Confirm the home directory never appears in the panel, even briefly. Open and run a loose script, then restart without acquiring a workspace.
+- [x] Open a folder, hide the panel and relaunch. Verify the folder remains active. Close the folder, relaunch and verify the empty state with a recent entry.
+- [x] Switch between folders with a modified tab and a breakpoint. Verify both survive, undo still works and the old project's entry script is no longer selected.
+- [x] Open two folders with the same name and reopen one through a symlink. Verify distinct labels, ordering, deduplication, the five-row panel limit and the configured menu limit.
+- [x] Disconnect a volume, restart, reconnect and retry. Verify a failed switch or cancelled picker never displaces a working folder.
+- [x] Clear folder history and verify Recent Files and the active workspace are unchanged. Test **Start without a folder** with and without an explicit folder argument.
