@@ -23,6 +23,7 @@ docs/upstream-commit.txt
 docs/upstream-files.tsv
 docs/upstream-provenance.md
 docs/upstream-updates.md
+docs/workspace-folders.md
 examples/hello.lua
 examples/loop.lua
 examples/modules/counter.lua

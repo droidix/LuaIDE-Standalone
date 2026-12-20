@@ -6,9 +6,13 @@
 | 2 | Run LuaLS on LuaIDE's included Lua engine | The same language features pass the same tests with the official server executable removed. |
 | 3 | Build a JetBrains-style shared code model | Editing, navigation, refactoring, debugging and plugins can use the same understanding of Lua code. |
 
-**First milestone — show live Lua errors in unsaved files.** Open [syntax-error.lua](examples/syntax-error.lua), see the error, finish the assignment and watch the error disappear without saving or running the script.
+**First LuaLS milestone — show live Lua errors in unsaved files.** Open [syntax-error.lua](examples/syntax-error.lua), see the error, finish the assignment and watch the error disappear without saving or running the script.
 
 LuaIDE already provides syntax highlighting, folding, basic completion and a debugger. Today, syntax errors appear in Script Output when a script runs. The [independent editor work](#independent-editor-work) can ship during any stage.
+
+## Before LuaLS integration
+
+- [ ] Implement [optional workspace folders and Recent Folders](docs/workspace-folders.md). Start with **No Folder Open**, restore explicitly chosen folders and let users close or switch folders without losing edits. Keep the home directory out of the file tree and project index unless the user selects it.
 
 ## Stage 1. Bundle the official macOS server
 
