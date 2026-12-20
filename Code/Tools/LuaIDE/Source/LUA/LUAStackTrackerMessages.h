@@ -14,16 +14,14 @@
 
 namespace LUAEditor
 {
-    // combined, name+line is a unique stack entry
-    // this data definition is used by anyone tracking stacks at execution break
-
     struct StackEntry
     {
     public:
         AZ_CLASS_ALLOCATOR(StackEntry, AZ::SystemAllocator);
 
         AZStd::string m_blob; // the name of the debug blob
-        int m_blobLine; // the line relative to the start of that blob
+        int m_blobLine; // zero-based line in the script
+        AZStd::string m_functionName;
     };
     typedef AZStd::list<StackEntry> StackList;
 

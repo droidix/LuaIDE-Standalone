@@ -555,6 +555,10 @@ namespace
         auto* view = window->GetCurrentView();
         auto* gutter = view->findChild<LUAEditor::LUAEditorBreakpointWidget*>();
         auto* stack = window->findChild<QTableWidget*>("stackTableView");
+        if (!stack || stack->columnCount() != 3 || stack->model()->headerData(1, Qt::Horizontal) != "Function")
+        {
+            fail("Stack is missing the Function column between Line and Script");
+        }
         auto* locals = window->findChild<QTreeView*>("localsTreeView");
         auto* watches = window->findChild<QTreeView*>("watchTreeView");
         for (auto* name : { "stackDockWidget", "localsDockWidget", "watchDockWidget" })
@@ -621,9 +625,12 @@ namespace
                 fail("table expansion or name field");
             }
         };
-        auto frame = [&](int row, int line) {
-            return stack->rowCount() > row && stack->item(row, 0)->text().toInt() == line &&
-                stack->item(row, 1)->text() == script;
+        auto frame = [&](int row, int line, const QString& function) {
+            auto* model = stack->model();
+            const auto file = model->index(row, 2);
+            return model->index(row, 0).data().toInt() == line &&
+                (function.isEmpty() || model->index(row, 1).data() == function) &&
+                file.data() == QFileInfo(script).fileName() && file.data(Qt::ToolTipRole) == script;
         };
         auto focus = [&](const QString& file) {
             script = file;
@@ -639,10 +646,10 @@ namespace
             trigger("action_togglebreak");
             wait([&] { return gutter->HasBreakpoint(line) != previous; }, "breakpoint was not toggled");
         };
-        auto pause = [&](int line) {
+        auto pause = [&](int line, const QString& function = {}) {
             wait([&] { return action("action_stepin")->isEnabled() && gutter->CurrentlyExecutingLine() == line; },
                 "debugger did not pause at expected line");
-            wait([&] { return frame(0, line); }, "incorrect top stack frame");
+            wait([&] { return frame(0, line, function); }, "incorrect top stack frame");
             int cursorLine, column;
             view->GetCursorPosition(cursorLine, column);
             fprintf(stderr, "Paused at line %d cursor %d\n", line, cursorLine);
@@ -878,9 +885,13 @@ namespace
             pause(10);
             trigger("action_stepin");
             focus(directory + "modules/counter.lua");
-            pause(4);
+            pause(4, "counter");
             expectNumber(locals, "delta", 1);
             expectValue(watches, "row.info.active", "<invalid>");
+            stack->doubleClicked(stack->model()->index(1, 1));
+            focus(program);
+            stack->doubleClicked(stack->model()->index(0, 2));
+            focus(directory + "modules/counter.lua");
             trigger("action_stepout");
             focus(program);
             pause(11);
@@ -892,19 +903,17 @@ namespace
             trigger("action_continue");
             pause(5);
             expectNumber(locals, "n", 3);
-            if (!frame(1, 6) || !frame(2, 11) || !frame(3, 17))
-            {
-                fail("recursive call stack");
-            }
+            wait([&] { return frame(0, 5, "factorial") && frame(1, 6, "factorial") &&
+                frame(2, 11, "calculate") && frame(3, 17, "(main)"); }, "incorrect recursive call stack");
             toggle(5);
             trigger("action_continue");
-            pause(21);
+            pause(21, "(anonymous, line 20)");
             trigger("action_continue");
             pause(22);
             expectNumber(locals, "current", 5);
             expectNumber(watches, "total", 24);
             trigger("action_continue");
-            pause(29);
+            pause(29, "(main)");
             expectNumber(locals, "last", 7);
             trigger("action_continue");
             finished();
@@ -994,11 +1003,11 @@ namespace
             window->grab().save(screenshot);
         }
         trigger("action_stepin");
-        pause(3);
+        pause(3, "greet");
         expectTable(locals, "person");
-        if (!frame(1, 8))
+        if (!frame(1, 8, "(main)"))
         {
-            fail("missing caller frame");
+            fail("missing main caller frame");
         }
         stack->doubleClicked(stack->model()->index(1, 1));
         if (editor->document()->findBlock(editor->textCursor().selectionStart()).blockNumber() != 7)

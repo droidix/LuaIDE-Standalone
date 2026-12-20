@@ -33,7 +33,7 @@ public:
 
 private:
 
-    void AppendStackEntry(const AZStd::string& debugName, int lineNumber);
+    void AppendStackEntry(const LUAEditor::StackEntry& entry);
 
     void DeleteAll();
 

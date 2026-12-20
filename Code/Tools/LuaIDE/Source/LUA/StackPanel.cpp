@@ -7,10 +7,20 @@
  */
 
 #include "StackPanel.hxx"
+#include <QFileInfo>
+
+namespace
+{
+    enum StackColumn { LineColumn, FunctionColumn, ScriptColumn, ColumnCount };
+}
 
 DHStackWidget::DHStackWidget(QWidget* parent)
-    : QTableWidget(parent)
+    : QTableWidget(0, ColumnCount, parent)
 {
+    setMinimumWidth(320);
+    setColumnWidth(LineColumn, 48);
+    setColumnWidth(FunctionColumn, 144);
+    setWordWrap(false);
     connect(this, SIGNAL(doubleClicked(const QModelIndex &)), this, SLOT(OnDoubleClicked(const QModelIndex &)));
     LUAStackTrackerMessages::Handler::BusConnect();
 }
@@ -33,9 +43,9 @@ void DHStackWidget::StackUpdate(const LUAEditor::StackList& stackList)
 {
     DeleteAll();
 
-    for (LUAEditor::StackList::const_iterator it = stackList.begin(); it != stackList.end(); ++it)
+    for (const auto& entry : stackList)
     {
-        AppendStackEntry(it->m_blob, it->m_blobLine);
+        AppendStackEntry(entry);
     }
 }
 
@@ -44,29 +54,33 @@ void DHStackWidget::StackClear()
     DeleteAll();
 }
 
-void DHStackWidget::AppendStackEntry(const AZStd::string& debugName, int lineNumber)
+void DHStackWidget::AppendStackEntry(const LUAEditor::StackEntry& entry)
 {
-    int newRow = rowCount();
-    insertRow(newRow);
+    const int row = rowCount();
+    insertRow(row);
+    auto setCell = [this, row](StackColumn column, const QString& text)
+    {
+        auto* cell = new QTableWidgetItem(text);
+        cell->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+        setItem(row, column, cell);
+        return cell;
+    };
+    setCell(LineColumn, QString::number(entry.m_blobLine + 1));
+    const QString function = QString::fromUtf8(entry.m_functionName.c_str());
+    setCell(FunctionColumn, function)->setToolTip(function);
 
-    // magic number column #0 is the line number, 1 is the script file name
-    QTableWidgetItem* newItem = new QTableWidgetItem(debugName.c_str());
-    newItem->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-    setItem(newRow, 1, newItem);
-    newItem = new QTableWidgetItem(QString().setNum(lineNumber + 1));  // +1 offset to match editor numbering
-    newItem->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-    setItem(newRow, 0, newItem);
+    const QString path = QString::fromUtf8(entry.m_blob.c_str());
+    auto* script = setCell(ScriptColumn, QFileInfo(path).fileName());
+    script->setData(Qt::UserRole, path);
+    script->setToolTip(path);
 }
 
 // QT table view messages
 void DHStackWidget::OnDoubleClicked(const QModelIndex& modelIdx)
 {
-    // magic number column #0 is the line number, 1 is the script file name
-    QTableWidgetItem* line = item(modelIdx.row(), 0);
-    QTableWidgetItem* file = item(modelIdx.row(), 1);
-
+    const int line = modelIdx.siblingAtColumn(LineColumn).data().toInt();
+    const auto path = modelIdx.siblingAtColumn(ScriptColumn).data(Qt::UserRole).toString().toUtf8();
     LUAEditor::LUAStackRequestMessages::Bus::Broadcast(
         &LUAEditor::LUAStackRequestMessages::Bus::Events::RequestStackClicked,
-        AZStd::string(file->data(Qt::DisplayRole).toString().toUtf8().data()),
-        line->data(Qt::DisplayRole).toInt());
+        AZStd::string(path.constData()), line);
 }

@@ -351,11 +351,8 @@
 								<enum>Qt::ElideLeft</enum>
 							</property>
 							<property name="columnCount">
-								<number>2</number>
+								<number>3</number>
 							</property>
-							<attribute name="horizontalHeaderDefaultSectionSize">
-								<number>48</number>
-							</attribute>
 							<attribute name="horizontalHeaderMinimumSectionSize">
 								<number>16</number>
 							</attribute>
@@ -374,6 +371,11 @@
 							<column>
 								<property name="text">
 									<string>Line</string>
+								</property>
+							</column>
+							<column>
+								<property name="text">
+									<string>Function</string>
 								</property>
 							</column>
 							<column>

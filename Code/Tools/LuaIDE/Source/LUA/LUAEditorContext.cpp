@@ -1913,8 +1913,9 @@ namespace LUAEditor
         LUAEditor::StackList sl;
 
         // The Lua agent emits "[Lua] @file (line) : function(args)".
-        // Match the line suffix so spaces and parentheses in paths survive.
-        static const QRegularExpression luaFrame(R"(^\[[^\]]+\] @(.+) \(([0-9]+)\) : )");
+        // Keep spaces and parentheses in paths, and stop before the argument values.
+        static const QRegularExpression luaFrame(R"(^\[[^\]]+\] @(.+?) \(([0-9]+)\) : ([^(]*))");
+        static const QRegularExpression definedAt(R"(^FunctionDefinedAtLine\[([0-9]+)\]$)");
         static const QRegularExpression nativeFrame(R"(^([^\[].*?)\s*\(([0-9]+)\))");
         for (const auto& frame : callstack)
         {
@@ -1925,6 +1926,17 @@ namespace LUAEditor
                 StackEntry entry;
                 entry.m_blob = match.captured(1).toUtf8().constData();
                 entry.m_blobLine = match.captured(2).toInt() - 1;
+                QString function = match.captured(3);
+                if (text.startsWith("[main] "))
+                {
+                    // Rebuilt main frames can report "unknown" instead of "[ScriptStart]".
+                    function = QObject::tr("(main)");
+                }
+                else if (const auto definition = definedAt.match(function); definition.hasMatch())
+                {
+                    function = QObject::tr("(anonymous, line %1)").arg(definition.captured(1));
+                }
+                entry.m_functionName = function.toUtf8().constData();
                 sl.push_back(AZStd::move(entry));
             }
             else if (!frame.empty() && isdigit(static_cast<unsigned char>(frame.front())))
