@@ -34,6 +34,8 @@ Choose **Open Folder…** (⇧⌘O) for the file tree and per-folder Run and Deb
 2. Put the cursor on line 8, `local text = greet(user)`. Press **F9** and then **F5**. In **View**, open **Stack**, **LUA Locals** and **Watched Variables**. Expand `user` and inspect `name`.
 3. Press **F11** to enter `greet`, **F10** to step over the assignment, **Shift+F11** to return and **F5** to finish. Script Output should show `Hello, LuaIDE!`. Use the Debug menu if macOS reserves the function keys.
 
+For syntax errors and stack traces, click an underlined `file:line` in **Script Output** to jump to the source. Hover for the full path. [Try the error examples](docs/quick-start.md#jump-from-an-error-to-the-source) without installing LuaLS.
+
 | Action | Shortcut on macOS |
 | --- | --- |
 | Run Without Debugging | Option+F5 or Command+F5 |

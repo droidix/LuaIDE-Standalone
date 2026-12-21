@@ -37,9 +37,11 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemModel>
+#include <QHelpEvent>
 #include <QTest>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolTip>
 #include <QWidgetAction>
 #include <algorithm>
 
@@ -1198,6 +1200,139 @@ namespace
                 fail("unexpected coroutine output");
             }
             fprintf(stderr, "Verified cross-file stepping, recursion, globals, nested tables and coroutine locals\n");
+            return;
+        }
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "output")
+        {
+            const auto root = QFileInfo(script).absolutePath();
+            auto outputPoint = [&](const QString& text) {
+                auto cursor = output->document()->find(text);
+                if (cursor.isNull())
+                {
+                    fail(qPrintable("missing output " + text + "\n" + output->toPlainText()));
+                }
+                cursor.setPosition(cursor.selectionStart() + 1);
+                output->setTextCursor(cursor);
+                output->ensureCursorVisible();
+                return output->cursorRect().center();
+            };
+            auto clickOutput = [&](const QString& text) {
+                QTest::mouseClick(output->viewport(), Qt::LeftButton, {}, outputPoint(text));
+            };
+            auto follow = [&](const QString& text, const QString& file, int line) {
+                clickOutput(text);
+                focus(root + "/" + file);
+                int actual, column;
+                view->GetCursorPosition(actual, column);
+                if (actual != line || column != 0)
+                {
+                    fail(qPrintable(QString("expected %1:%2, got line %3").arg(file).arg(line).arg(actual)));
+                }
+            };
+
+            configure("scripts/syntax-error.lua");
+            trigger("action_execute");
+            finished();
+            follow("syntax-error.lua:3:", "scripts/syntax-error.lua", 3);
+
+            configure("scripts/trace.lua", {}, "working dir");
+            trigger("action_continue");
+            finished();
+            if (const auto screenshot = qEnvironmentVariable("LUAIDE_SCREENSHOT"); !screenshot.isEmpty())
+            {
+                window->grab().save(screenshot);
+            }
+            const auto message = output->document()->find("module failed");
+            if (message.isNull() || output->cursorRect(message).right() >= output->viewport()->width())
+            {
+                fail("the source path pushed the error outside the Script Output dock");
+            }
+            for (const auto* text : { "module failed", "stack traceback:", "[C]:", "Exited with code 1" })
+            {
+                if (!output->anchorAt(outputPoint(text)).isEmpty())
+                {
+                    fail("plain output or a native frame became clickable");
+                }
+            }
+            auto* viewport = output->viewport();
+            const auto point = outputPoint("broken.lua:6: in");
+            QHelpEvent hover(QEvent::ToolTip, point, viewport->mapToGlobal(point));
+            QApplication::sendEvent(viewport, &hover);
+            if (!QToolTip::text().contains(root + "/" + qEnvironmentVariable("LUAIDE_TEST_MODULE") + ":6"))
+            {
+                fail(qPrintable("missing full source location on hover " + QToolTip::text()));
+            }
+            QToolTip::hideText();
+            const auto end = point + QPoint(32, 0);
+            QTest::mousePress(viewport, Qt::LeftButton, {}, point);
+            QMouseEvent drag(QEvent::MouseMove, end, viewport->mapToGlobal(end), Qt::NoButton, Qt::LeftButton, {});
+            QApplication::sendEvent(viewport, &drag);
+            QTest::mouseRelease(viewport, Qt::LeftButton, {}, end);
+            if (!output->textCursor().hasSelection() || window->GetCurrentView() != view)
+            {
+                fail("dragging over an output link should select text without opening a file");
+            }
+            follow("broken.lua:6: in", qEnvironmentVariable("LUAIDE_TEST_MODULE"), 6);
+            auto* module = view;
+            auto* editor = module->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+            editor->moveCursor(QTextCursor::End);
+            editor->insertPlainText("-- keep this edit");
+            module->FoldAll();
+            if (editor->document()->findBlockByNumber(5).isVisible())
+            {
+                fail("could not fold the failing function");
+            }
+            follow("Caller ü.lua:4:", "working dir/Caller ü.lua", 4);
+            follow("trace.lua:3: in", "scripts/trace.lua", 3);
+            follow("broken.lua:6: module failed", qEnvironmentVariable("LUAIDE_TEST_MODULE"), 6);
+            if (view != module || !view->IsModified() || !view->GetText().endsWith("-- keep this edit") ||
+                !editor->textCursor().block().isVisible() || editor->document()->findBlockByNumber(1).isVisible())
+            {
+                fail("output navigation lost edits or opened the wrong folds");
+            }
+            editor->undo();
+
+            configure("scripts/import.lua");
+            trigger("action_execute");
+            finished();
+            follow("invalid.lua:2:", "scripts/modules/invalid.lua", 2);
+
+            configure("scripts/stream.lua", {}, "working dir");
+            trigger("action_execute");
+            wait([&] { return output->toPlainText().endsWith("Caller "); }, "expected the first half of a frame");
+            QFile resume(root + "/working dir/continue");
+            if (!resume.open(QFile::WriteOnly))
+            {
+                fail("could not resume streamed output");
+            }
+            resume.close();
+            finished();
+            if (output->blockCount() > 5000 || !output->anchorAt(outputPoint("missing.lua:3")).isEmpty() ||
+                !output->anchorAt(outputPoint("[string")).isEmpty())
+            {
+                fail("output was unbounded or linked a missing file or string chunk");
+            }
+            window->OpenFolder(root + "/scripts");
+            if (!QFile::rename(root + "/working dir/gone.lua", root + "/working dir/moved.lua"))
+            {
+                fail("could not move the source after the run");
+            }
+            clickOutput("gone.lua:1:");
+            if (window->GetCurrentView() != view || !window->statusBar()->currentMessage().contains("working dir/gone.lua"))
+            {
+                fail("a stale output link should report the original missing file");
+            }
+            follow("Caller ü.lua:4:", "working dir/Caller ü.lua", 4);
+            follow("invalid.lua:2:", "scripts/modules/invalid.lua", 2);
+
+            // Follow two frames in the active script with no workspace.
+            trigger("actionCloseFolder");
+            window->OpenFile(root + "/scripts/runtime-error.lua");
+            focus(root + "/scripts/runtime-error.lua");
+            trigger("action_execute");
+            finished();
+            follow("runtime-error.lua:2: in", "scripts/runtime-error.lua", 2);
+            follow("runtime-error.lua:4: in", "scripts/runtime-error.lua", 4);
             return;
         }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "execution")

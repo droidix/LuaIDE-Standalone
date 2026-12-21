@@ -110,6 +110,7 @@ set_source_files_properties("${PROJECT_BINARY_DIR}/AzQtComponents_autogen/mocs_c
 
 set(ide "${PROJECT_SOURCE_DIR}/Code/Tools/LuaIDE")
 add_library(LuaIDEApp OBJECT standalone/RunController.cpp standalone/RunController.h
+    standalone/ScriptOutput.cpp standalone/ScriptOutput.h
     standalone/WorkspacePanel.cpp standalone/WorkspacePanel.h standalone/WorkspacePreferences.h)
 target_include_directories(LuaIDEApp PRIVATE standalone)
 include("${ide}/lua_ide_files.cmake")
@@ -159,7 +160,7 @@ if(BUILD_TESTING)
     add_dependencies(LuaIDEGuiTests LuaIDERunner)
     target_include_directories(LuaIDEGuiTests PRIVATE "${ide}" "${ide}/Source/LUA")
     target_link_libraries(LuaIDEGuiTests PRIVATE LuaIDEApp Qt6::Test)
-    foreach(test IN ITEMS editor close folders workspace debugger execution program live busy inspection persistence chunks)
+    foreach(test IN ITEMS editor close folders workspace debugger execution output program live busy inspection persistence chunks)
         add_test(NAME ${test} COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
             "$<TARGET_FILE:LuaIDEGuiTests>" ${test})
         set_tests_properties(${test} PROPERTIES RESOURCE_LOCK luaide_port)

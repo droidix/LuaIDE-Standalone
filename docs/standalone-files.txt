@@ -41,6 +41,8 @@ standalone/DocumentPath.h
 standalone/RunController.cpp
 standalone/RunController.h
 standalone/Runner.cpp
+standalone/ScriptOutput.cpp
+standalone/ScriptOutput.h
 standalone/WorkspacePanel.cpp
 standalone/WorkspacePanel.h
 standalone/WorkspacePreferences.h

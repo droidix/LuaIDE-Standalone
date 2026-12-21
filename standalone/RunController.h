@@ -7,10 +7,11 @@
 
 class QDockWidget;
 class QMainWindow;
-class QPlainTextEdit;
 
 namespace LUAEditor
 {
+    class ScriptOutput;
+
     class RunController final : public QObject
     {
         Q_OBJECT
@@ -32,16 +33,16 @@ namespace LUAEditor
     signals:
         void Changed();
         void RestartRequested(const QString& script, bool debug);
+        void SourceRequested(const QString& path, int line);
 
     private:
         void StopProcess();
         void Finish(const QString& status);
         void CheckRestart();
-        void Append(const QString& text, bool error = false);
 
         QMainWindow* m_window;
         QDockWidget* m_dock;
-        QPlainTextEdit* m_output;
+        ScriptOutput* m_output;
         QProcess m_process;
         QTimer m_forceKill;
         QStringDecoder m_stdout{QStringDecoder::Utf8};

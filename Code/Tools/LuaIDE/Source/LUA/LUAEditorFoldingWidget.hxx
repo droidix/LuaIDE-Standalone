@@ -32,6 +32,7 @@ namespace LUAEditor
 
         void FoldAll();
         void UnfoldAll();
+        void RevealBlock(const QTextBlock& block);
 
         void SetFont(QFont font);
 
@@ -39,6 +40,7 @@ namespace LUAEditor
         void TextBlockFoldingChanged();
 
     private:
+        void SetFolded(QTextBlock header, bool folded);
         void paintEvent(QPaintEvent*) override;
         void mouseReleaseEvent(QMouseEvent* event) override;
 

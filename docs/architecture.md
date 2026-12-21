@@ -29,6 +29,8 @@ The binaries carry the AZ profile definitions even for an optimized CMake Releas
 
 QProcess launches the sibling LuaIDERunner directly. Arguments are passed as a list, decoded stdout and stderr are shown in the dock, and stdin is closed through the null device. The display retains at most 5,000 blocks and about 512 Ki characters. Stop sends terminate followed by kill after one second if necessary. Restart waits for the process to finish and for any previous RemoteTools endpoint to disconnect.
 
+[ScriptOutput.cpp](../standalone/ScriptOutput.cpp) recognizes Lua source locations as each output line completes. It resolves relative paths against the launch working directory and stores the canonical file and one-based line on each link. The runner recovers long filenames from live Lua frames before the stack unwinds. For syntax errors, the widget checks abbreviated names against the entry script and module loader message. Navigation uses the editor's existing document views and works independently of LuaLS.
+
 [Runner.cpp](../standalone/Runner.cpp) opens Lua 5.5.1 with its desktop standard libraries. A caller-owned Lua state allows ordinary globals when passed to AZ::ScriptContext. The runner restores `package.loadlib` after context initialization, adds entry-relative module paths, fills `arg` and passes varargs. It loads the selected file and calls it through a protected Lua call with a traceback handler. The ScriptContext expires before the Lua state closes. Debug mode adds the separate [O3DE agent lifecycle](debugger-architecture.md).
 
 The process boundary keeps a script error or crash from bringing down the UI. Scripts and native modules still have the user's privileges. Run trusted code only.

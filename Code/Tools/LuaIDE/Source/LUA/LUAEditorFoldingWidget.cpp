@@ -213,63 +213,72 @@ namespace LUAEditor
                     }
                     if (!state.m_blockState.m_uninitialized && state.m_blockState.m_foldLevel > prevFoldLevel)
                     {
-                        state.m_blockState.m_folded = 1 - state.m_blockState.m_folded;
-                        blockClicked.setUserState(state.m_qtBlockState);
-
-                        int startDirty = blockClicked.position();
-                        int dirtyLength = (blockClicked.position() + blockClicked.length()) - startDirty;
-
-                        auto nextBlock = blockClicked.next();
-                        QTBlockState nextState;
-                        nextState.m_qtBlockState = nextBlock.userState();
-                        bool currentChildFolded = false;
-                        AZ::u32 currentChildFoldLevel = state.m_blockState.m_foldLevel;
-                        while (nextBlock.isValid() && nextState.m_blockState.m_foldLevel >= state.m_blockState.m_foldLevel)
-                        {
-                            if (state.m_blockState.m_folded)
-                            {
-                                nextBlock.setVisible(false);
-                            }
-                            else // we are unfolding, need to preserve any child folds that were already folded before we were
-                            {
-                                if (!currentChildFolded)
-                                {
-                                    nextBlock.setVisible(true);
-                                    if (nextState.m_blockState.m_foldLevel > currentChildFoldLevel)
-                                    {
-                                        currentChildFoldLevel = nextState.m_blockState.m_foldLevel;
-                                        if (nextState.m_blockState.m_folded)
-                                        {
-                                            currentChildFolded = true;
-                                        }
-                                    }
-                                }
-                                else
-                                {
-                                    bool visible = false;
-                                    if (nextState.m_blockState.m_foldLevel < currentChildFoldLevel)
-                                    {
-                                        currentChildFolded = false;
-                                        visible = true;
-                                    }
-                                    nextBlock.setVisible(visible);
-                                }
-                            }
-                            dirtyLength = (nextBlock.position() + nextBlock.length()) - startDirty;
-
-
-                            nextBlock = nextBlock.next();
-                            nextState.m_qtBlockState = nextBlock.userState();
-                        }
-
-                        update();
-                        m_textEdit->document()->markContentsDirty(startDirty, dirtyLength);
-                        TextBlockFoldingChanged();
+                        SetFolded(blockClicked, !state.m_blockState.m_folded);
                     }
                 }
             });
 
         event->accept();
+    }
+
+    void FoldingWidget::RevealBlock(const QTextBlock& block)
+    {
+        // Open enclosing folds from the outside in, leaving sibling folds intact.
+        while (block.isValid() && !block.isVisible())
+        {
+            auto header = block.previous();
+            while (header.isValid() && !header.isVisible())
+            {
+                header = header.previous();
+            }
+            if (!header.isValid())
+            {
+                return;
+            }
+            QTBlockState state;
+            state.m_qtBlockState = header.userState();
+            if (state.m_blockState.m_uninitialized || !state.m_blockState.m_folded)
+            {
+                return;
+            }
+            SetFolded(header, false);
+        }
+    }
+
+    void FoldingWidget::SetFolded(QTextBlock header, bool folded)
+    {
+        QTBlockState state;
+        state.m_qtBlockState = header.userState();
+        state.m_blockState.m_folded = folded;
+        header.setUserState(state.m_qtBlockState);
+
+        // A collapsed child stays visible at its header and hides its body.
+        AZ::u32 hiddenLevel = folded ? state.m_blockState.m_foldLevel : 0;
+        int end = header.position() + header.length();
+        for (auto block = header.next(); block.isValid(); block = block.next())
+        {
+            QTBlockState child;
+            child.m_qtBlockState = block.userState();
+            const auto level = child.m_blockState.m_foldLevel;
+            if (level < state.m_blockState.m_foldLevel)
+            {
+                break;
+            }
+            if (level < hiddenLevel)
+            {
+                hiddenLevel = 0;
+            }
+            block.setVisible(hiddenLevel == 0);
+            if (!hiddenLevel && child.m_blockState.m_folded)
+            {
+                hiddenLevel = level;
+            }
+            end = block.position() + block.length();
+        }
+
+        update();
+        m_textEdit->document()->markContentsDirty(header.position(), end - header.position());
+        TextBlockFoldingChanged();
     }
 
     void FoldingWidget::OnContentChanged(int from, int, int charsAdded)

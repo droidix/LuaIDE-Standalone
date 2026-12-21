@@ -443,6 +443,7 @@ namespace LUAEditor
 
     void LUAViewWidget::UpdateCurrentEditingLine(int lineNumber)
     {
+        m_gui->m_folding->RevealBlock(m_gui->m_luaTextEdit->document()->findBlockByNumber(lineNumber - 1));
         SetCursorPosition(lineNumber, 0);
     }
 
@@ -618,7 +619,8 @@ namespace LUAEditor
             column = INT_MAX;
         }
 
-        auto block = m_gui->m_luaTextEdit->document()->findBlockByLineNumber(line);
+        // Source lines include folded blocks, even when they have no visual lines.
+        auto block = m_gui->m_luaTextEdit->document()->findBlockByNumber(line);
         if (!block.isValid())
         {
             return m_gui->m_luaTextEdit->document()->characterCount() - 1;

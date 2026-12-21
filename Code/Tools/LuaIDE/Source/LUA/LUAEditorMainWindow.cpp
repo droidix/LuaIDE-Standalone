@@ -95,6 +95,23 @@ namespace LUAEditor
         m_gui = azcreate(Ui::LUAEditorMainWindow, ());
         m_gui->setupUi(this);
         m_runner = new RunController(this, m_gui->m_dockLog);
+        connect(m_runner, &RunController::SourceRequested, this, [this](const QString& path, int line)
+        {
+            const AZStd::string id(path.toUtf8().constData());
+            if (!m_dOpenLUAView.contains(id))
+            {
+                if (!QFileInfo(path).isFile())
+                {
+                    statusBar()->showMessage(tr("File not found. %1").arg(path), 5000);
+                    return;
+                }
+                OpenFile(path);
+            }
+            if (OnRequestFocusView(id))
+            {
+                MoveEditCursor(id, line);
+            }
+        });
         m_gui->menuView->addAction(m_runner->OutputDock()->toggleViewAction());
         m_gui->action_execute->setShortcuts({ QKeySequence("Alt+F5"), QKeySequence("Ctrl+F5") });
         m_gui->actionRestart->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));

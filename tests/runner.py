@@ -44,6 +44,26 @@ io.stderr:write("stderr capture")
     entry.write_text('os.exit(7)')
     execute(entry, code=7)
 
+    # Both Lua frames have identical short_src values. Keep their individual
+    # paths and the caller after the tail-call and skipped-frame markers.
+    shared = 'long module directory ' * 3 + 'name/fault.lua'
+    left, right = (root / side / shared for side in ('left', 'right'))
+    for file in (left, right):
+        file.parent.mkdir(parents=True)
+    left.write_text('return function(fn)\n  fn()\nend\n')
+    right.write_text('return function()\n  error("nested failure")\nend\n')
+    entry.write_text('''local left, right = dofile(arg[1]), dofile(arg[2])
+local function recurse(n)
+  if n == 0 then return left(right) end
+  recurse(n-1)
+end
+recurse(35)
+''')
+    trace = execute(entry, left, right, code=1).stderr
+    assert f'{right}:2: nested failure' in trace and f'{right}:2: in ' in trace, trace
+    assert f'{left}:2: in ' in trace and 'tail calls' in trace and 'skipping' in trace, trace
+    assert trace.rstrip().endswith(f'{entry}:6: in main chunk'), trace
+
 syntax = execute(examples / 'syntax-error.lua', code=1)
 assert 'syntax-error.lua:' in syntax.stderr and '<eof>' in syntax.stderr, syntax
 runtime = execute(examples / 'runtime-error.lua', code=1)

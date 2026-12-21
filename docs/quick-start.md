@@ -19,6 +19,14 @@ LuaIDE marks read-only scripts in the tab title. Use **File → Save As** to cre
 * Press **F10** to step over the assignment, **Shift+F11** to return and **F5** to continue. **Shift+F5** stops a run.
 * Use **Debug → Run and Debug Settings** for arguments, working directory or a fixed entry script. Clear the entry to follow the active file again. Run and Debug save the selected entry first. Save edited modules separately.
 
+## Jump from an error to the source
+
+In **Script Output**, click an underlined filename and line number to open the script at that line. Hover to see the full path. You can drag across links to select text for copying. This works with Run and Debug, with or without LuaLS or an open workspace.
+
+Try running `runtime-error.lua` from the examples. Click `runtime-error.lua:2` to see where the error was raised, then click `runtime-error.lua:4` to see the call that led to it. Native `[C]` frames, string chunks and locations without an identifiable local file stay plain text.
+
+## Run from Terminal
+
 The runner is also available from Terminal. From the unzipped folder run
 
 ```sh

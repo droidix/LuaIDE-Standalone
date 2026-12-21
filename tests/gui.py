@@ -54,6 +54,42 @@ io.stderr:write('stderr from Lua')
     env = dict(os.environ, HOME=folder, CFFIXED_USER_HOME=folder, TMPDIR=folder + '/', LUAIDE_TEST_SCRIPT=str(fixture))
     env.setdefault('QT_QPA_PLATFORM', 'offscreen')
     env['LUAIDE_TEST_MODE'] = sys.argv[2] if len(sys.argv) > 2 else 'editor'
+    if env['LUAIDE_TEST_MODE'] == 'output':
+        scripts = Path(folder) / 'scripts'
+        (scripts / 'trace.lua').write_text('-- entry\n\ndofile("Caller ü.lua")\n')
+        # Lua abbreviates the whole parent directory out of a long chunk name.
+        module = 'modules/' + 'nested/' * 9 + 'broken.lua'
+        (scripts / module).parent.mkdir(parents=True)
+        (scripts / module).write_text('''local function ready()
+  return false
+end
+return function()
+  if not ready() then
+    error("module failed")
+  end
+end
+''')
+        (workspace / 'broken.lua').write_text('-- unrelated file with the same name\n')
+        (workspace / 'Caller ü.lua').write_text(
+            f'local fail = require("{module[:-4].replace("/", ".")}")\n\n\nfail()\n')
+        env['LUAIDE_TEST_MODULE'] = 'scripts/' + module
+        (scripts / 'import.lua').write_text('require("modules.invalid")\n')
+        (scripts / 'modules/invalid.lua').write_text('-- bad module\nlocal n = )\n')
+        (workspace / 'gone.lua').write_text('-- moved after the run\n')
+        (scripts / 'gone.lua').write_text('-- same name in the new workspace\n')
+        (scripts / 'stream.lua').write_text(r'''io.write(string.rep("ordinary text\n", 5100))
+local _, message = pcall(dofile, (arg[0]:gsub("stream.lua$", "modules/invalid.lua")))
+print(message)
+io.write('missing.lua:3: unavailable\n[string "chunk"]:4: in main chunk\n')
+io.write("gone.lua:1: in main chunk\n")
+io.write("Caller ")
+local deadline = os.clock() + 5
+repeat
+  local f = io.open("continue")
+  if f then f:close() break end
+until os.clock() >= deadline
+io.write("ü.lua:4: in main chunk\n")
+''')
     if env['LUAIDE_TEST_MODE'] == 'workspace':
         def step(name, *paths):
             print('Workspace check', name, flush=True)
@@ -117,7 +153,7 @@ io.stderr:write('stderr from Lua')
     folders = []
     if env['LUAIDE_TEST_MODE'] == 'editor':
         folders.append(fixture.parent / 'scripts')
-    elif env['LUAIDE_TEST_MODE'] in ('execution', 'program', 'persistence', 'chunks'):
+    elif env['LUAIDE_TEST_MODE'] in ('execution', 'output', 'program', 'persistence', 'chunks'):
         # These cases configure project-relative entries and working directories.
         folders.append(fixture.parent)
     launch(env, fixture.parent, *folders, fixture)

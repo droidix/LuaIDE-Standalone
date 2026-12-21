@@ -13,6 +13,57 @@ namespace
 {
     namespace fs = std::filesystem;
 
+    // luaL_traceback prints short_src, which can omit even the parent
+    // directory. Recover each file from its live frame before Lua unwinds.
+    void ExpandTracebackPaths(lua_State* state, size_t messageLength)
+    {
+        const std::string_view trace = lua_tostring(state, -1);
+        if (trace.find("\n\t...", messageLength) == std::string_view::npos)
+        {
+            return;
+        }
+
+        luaL_Buffer output;
+        luaL_buffinit(state, &output);
+        size_t copied = 0;
+        int level = 1;
+        for (auto position = trace.find("\n\t", messageLength); position != std::string_view::npos;
+             position = trace.find("\n\t", position))
+        {
+            position += 2;
+            const auto row = trace.substr(position);
+            if (row.starts_with("(...tail calls...)"))
+            {
+                continue;
+            }
+            // Lua 5.5 consumes one frame for the marker, then skips N more.
+            int skipped = 0;
+            if (row.starts_with("...\t(skipping ") && std::sscanf(row.data(), "...\t(skipping %d levels)", &skipped) == 1)
+            {
+                level += skipped + 1;
+                continue;
+            }
+
+            lua_Debug frame;
+            if (row.starts_with("...") && lua_getstack(state, level, &frame) && lua_getinfo(state, "S", &frame) &&
+                frame.source[0] == '@' && frame.srclen > LUA_IDSIZE && row.starts_with(frame.short_src))
+            {
+                const std::string_view abbreviated(frame.short_src);
+                if (copied == 0 && trace.starts_with(abbreviated) && trace[abbreviated.size()] == ':')
+                {
+                    luaL_addstring(&output, frame.source + 1);
+                    copied = abbreviated.size();
+                }
+                luaL_addlstring(&output, trace.data() + copied, position - copied);
+                luaL_addstring(&output, frame.source + 1);
+                copied = position + abbreviated.size();
+            }
+            ++level;
+        }
+        luaL_addlstring(&output, trace.data() + copied, trace.size() - copied);
+        luaL_pushresult(&output);
+    }
+
     int Traceback(lua_State* state)
     {
         const char* message = lua_tostring(state, 1);
@@ -28,6 +79,7 @@ namespace
             }
         }
         luaL_traceback(state, state, message, 1);
+        ExpandTracebackPaths(state, std::string_view(message).size());
         return 1;
     }
 

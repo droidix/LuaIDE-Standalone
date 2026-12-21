@@ -180,7 +180,7 @@ Use JetBrains' [Program Structure Interface](https://plugins.jetbrains.com/docs/
 
 - [ ] Make the Autocomplete preference consistent for restored, newly opened and newly created files.
 - [ ] Ignore brackets inside Lua strings and comments during bracket matching and Select To Brace.
-- [ ] Make syntax errors and stack frames in Script Output clickable, including when LuaLS is unavailable.
+- [x] Make syntax errors and stack frames in Script Output clickable, including when LuaLS is unavailable.
 - [ ] Check that Comment and Uncomment preserve trailing whitespace and the final newline. Add a regression test for Select All.
 
 ### Search and editing

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 #include "RunController.h"
 #include "DocumentPath.h"
+#include "ScriptOutput.h"
 
 #include <AzCore/Interface/Interface.h>
 #include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
@@ -10,12 +11,10 @@
 #include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QFileDialog>
-#include <QFontDatabase>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
-#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
 #include <QUrl>
@@ -26,15 +25,10 @@ namespace LUAEditor
         : QObject(window)
         , m_window(window)
         , m_dock(new QDockWidget(tr("Script Output"), window))
-        , m_output(new QPlainTextEdit(m_dock))
+        , m_output(new ScriptOutput(m_dock))
     {
         m_dock->setObjectName("scriptOutputDock");
-        m_output->setObjectName("scriptOutput");
-        m_output->setReadOnly(true);
-        m_output->setMaximumBlockCount(5000);
-        m_output->setLineWrapMode(QPlainTextEdit::NoWrap);
-        m_output->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-        m_output->setStyleSheet("QPlainTextEdit { background: #252525; color: #dedede; }");
+        connect(m_output, &ScriptOutput::SourceRequested, this, &RunController::SourceRequested);
         m_dock->setWidget(m_output);
         window->tabifyDockWidget(log, m_dock);
         m_dock->hide();
@@ -49,10 +43,10 @@ namespace LUAEditor
             }
         });
         connect(&m_process, &QProcess::readyReadStandardOutput, this, [this] {
-            Append(m_stdout(m_process.readAllStandardOutput()));
+            m_output->Append(m_stdout(m_process.readAllStandardOutput()));
         });
         connect(&m_process, &QProcess::readyReadStandardError, this, [this] {
-            Append(m_stderr(m_process.readAllStandardError()), true);
+            m_output->Append(m_stderr(m_process.readAllStandardError()), true);
         });
         connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart)
@@ -174,12 +168,12 @@ namespace LUAEditor
         m_lastDebug = debug;
         m_stdout.resetState();
         m_stderr.resetState();
-        m_output->clear();
-        m_dock->show();
-        m_dock->raise();
-        Append((debug ? tr("Debugging %1\n") : tr("Running %1\n")).arg(path));
         const QString cwd = m_workingDirectory.isEmpty() ? QFileInfo(path).absolutePath() :
             QDir::cleanPath(QDir(m_folder).absoluteFilePath(m_workingDirectory));
+        m_output->Begin(path, cwd);
+        m_dock->show();
+        m_dock->raise();
+        m_output->Append((debug ? tr("Debugging %1\n") : tr("Running %1\n")).arg(path));
         if (!QDir(cwd).exists())
         {
             Finish(tr("Working directory does not exist. %1").arg(cwd));
@@ -256,29 +250,8 @@ namespace LUAEditor
     {
         m_forceKill.stop();
         m_stopping = false;
-        Append("\n[" + status + "]\n");
+        m_output->Append("\n[" + status + "]\n");
         emit Changed();
         CheckRestart();
-    }
-
-    void RunController::Append(const QString& text, bool error)
-    {
-        constexpr int maxCharacters = 512 * 1024;
-        QTextCursor cursor(m_output->document());
-        const int excess = m_output->document()->characterCount() - 1 + qMin<qsizetype>(text.size(), maxCharacters) - maxCharacters;
-        if (excess > 0)
-        {
-            cursor.setPosition(excess, QTextCursor::KeepAnchor);
-            cursor.removeSelectedText();
-        }
-        cursor.movePosition(QTextCursor::End);
-        QTextCharFormat format;
-        if (error)
-        {
-            format.setForeground(QColor("#f48771"));
-        }
-        cursor.insertText(text.right(maxCharacters), format);
-        m_output->setTextCursor(cursor);
-        m_output->ensureCursorVisible();
     }
 }
