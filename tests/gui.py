@@ -54,6 +54,8 @@ io.stderr:write('stderr from Lua')
     env = dict(os.environ, HOME=folder, CFFIXED_USER_HOME=folder, TMPDIR=folder + '/', LUAIDE_TEST_SCRIPT=str(fixture))
     env.setdefault('QT_QPA_PLATFORM', 'offscreen')
     env['LUAIDE_TEST_MODE'] = sys.argv[2] if len(sys.argv) > 2 else 'editor'
+    if env['LUAIDE_TEST_MODE'] == 'version_debug':
+        fixture.write_text(fixture.read_text() + 'local change = 3\nprint(change, _VERSION)\n')
     if env['LUAIDE_TEST_MODE'] == 'output':
         scripts = Path(folder) / 'scripts'
         (scripts / 'trace.lua').write_text('-- entry\n\ndofile("Caller ü.lua")\n')
@@ -103,7 +105,7 @@ io.write("ü.lua:4: in main chunk\n")
         (project / 'entry.lua').write_text('print("project", ...)\n')
         (home / 'alias').symlink_to(project, target_is_directory=True)
         loose = workspace / 'loose.lua'
-        loose.write_text('local f = assert(io.open("marker"))\nprint(f:read("a"), #arg)\n')
+        loose.write_text('local f = assert(io.open("marker"))\nprint(f:read("*a"), #arg)\n')
         step('fresh')
         step('switch')
         step('restored')

@@ -62,11 +62,11 @@ Preserve open tabs, unsaved edits, undo history and breakpoints across both acti
 | Feature | No folder open | Folder open |
 | --- | --- | --- |
 | Run and Debug | Active script with its own directory as the default working directory | Project settings, including any configured entry script |
-| Context and Lua version | Standalone context and global preferences | Project context and compatible version |
+| Lua version | Separate choice for loose scripts | Choice saved per canonical folder |
 | Completion and diagnostics | Open scripts and standard libraries | Project files, libraries and host APIs |
 | Search and indexing | Current or open documents only | Folder-wide operations available |
 
-**Project Settings…** opens the existing per-folder **Run and Debug Settings**. LuaIDE currently runs the bundled standalone Lua version in both modes. [Host contexts and Lua version selection](../ROADMAP.md#choose-a-lua-version-and-context) are a later roadmap item. The last two rows describe the intended behavior as language services and folder search arrive. With no workspace, LuaIDE never scans or watches the home directory, working directory or a script's parent as an implicit project.
+**Project Settings…** opens the existing per-folder **Run and Debug Settings**. The [Lua version dropdown](quick-start.md#choose-a-lua-version) selects the compiler and runtime for either mode. [Host contexts](../ROADMAP.md#choose-a-lua-version-and-context) remain on the roadmap. The last two rows describe the intended behavior as language services and folder search arrive. With no workspace, LuaIDE never scans or watches the home directory, working directory or a script's parent as an implicit project.
 
 ## Local preferences and history
 

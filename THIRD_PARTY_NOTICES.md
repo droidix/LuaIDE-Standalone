@@ -4,7 +4,7 @@ LuaIDE includes source from Open 3D Engine, copyright Contributors to the Open 3
 
 | Component | Revision and use | Accompanying terms |
 | --- | --- | --- |
-| Lua | 5.5.1, interpreter and standard libraries | MIT, Code/3rdParty/lua/LICENSE.txt |
+| Lua | 5.1.5, 5.2.4, 5.3.6, 5.4.9 and 5.5.1, interpreters and standard libraries | MIT, third_party/licenses/Lua-5.1-5.4.txt and Code/3rdParty/lua/LICENSE.txt |
 | mimalloc | 3.7.2, allocator | MIT, Code/3rdParty/mimalloc/LICENSE.txt |
 | RapidJSON | 24b5e7a8b27f42fa16b96fc70aade9106cf7102f, headers for settings and serialization | Code/3rdParty/rapidjson/LICENSE.txt |
 | RapidXML | 1.13, XML headers | Boost 1.0 or MIT, Code/3rdParty/rapidxml/LICENSE.txt |

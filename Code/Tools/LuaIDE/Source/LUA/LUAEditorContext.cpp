@@ -11,7 +11,6 @@
 #include "LUAEditorContext.h"
 #include "DocumentPath.h"
 
-#include <AzCore/Script/lua/lua.h>
 #include <QFileInfo>
 #include <AzCore/Component/ComponentApplicationBus.h>
 #include <AzCore/IO/FileIO.h>
@@ -91,9 +90,6 @@ namespace LUAEditor
         mostRecentlyOpenedDocumentView.clear();
         m_queuedOpenRecent = false;
         m_bShuttingDown = false;
-
-        AddDefaultLUAKeywords();
-        AddDefaultLUALibraryFunctions();
     }
 
     Context::~Context()
@@ -156,7 +152,6 @@ namespace LUAEditor
         LUAStackRequestMessages::Handler::BusConnect();
         LUAWatchesRequestMessages::Handler::BusConnect();
         LUATargetContextRequestMessages::Handler::BusConnect();
-        HighlightedWords::Handler::BusConnect();
 
         //AzToolsFramework::RegisterAssetType(AzToolsFramework::RegisteredAssetType(ContextID, AZ::ScriptAsset::StaticAssetType(), "Script", ".lua", true, 0));
 
@@ -190,7 +185,6 @@ namespace LUAEditor
         Context_DebuggerManagement::Handler::BusDisconnect();
         LUAStackRequestMessages::Handler::BusDisconnect();
         LUABreakpointRequestMessages::Handler::BusDisconnect();
-        HighlightedWords::Handler::BusDisconnect();
 
     }
 
@@ -280,55 +274,6 @@ namespace LUAEditor
         auto newState = AZ::UserSettings::CreateFind<LUAEditorContextSavedState>(AZ_CRC_CE("LUA EDITOR CONTEXT STATE"), AZ::UserSettings::CT_LOCAL);
         AzToolsFramework::FrameworkMessages::Bus::Broadcast(
             &AzToolsFramework::FrameworkMessages::Bus::Events::ApplicationCensusReply, newState->m_MainEditorWindowIsVisible);
-    }
-
-    void Context::AddDefaultLUAKeywords()
-    {
-        AZStd::string keywords[] = {
-            {"and"}, {"false"}, {"local"}, {"then"}, {"break"}, {"for"}, {"nil"}, {"true"}, {"do"},
-            {"function"}, {"not"}, {"until"}, {"else"}, {"goto"}, {"or"}, {"while"}, {"elseif"}, {"if"}, {"repeat"},
-            {"end"}, {"in"}, {"return"}
-        };
-
-        m_LUAKeywords.insert(std::begin(keywords), std::end(keywords));
-    }
-
-    void Context::AddDefaultLUALibraryFunctions()
-    {
-        // Match the standard library of the Lua version linked to the runner.
-        lua_State* lua = luaL_newstate();
-        if (!lua)
-        {
-            return;
-        }
-        luaL_openlibs(lua);
-        lua_pushglobaltable(lua);
-        lua_pushnil(lua);
-        while (lua_next(lua, -2))
-        {
-            if (lua_type(lua, -2) == LUA_TSTRING)
-            {
-                const AZStd::string name = lua_tostring(lua, -2);
-                if (lua_istable(lua, -1) && name != "_G")
-                {
-                    lua_pushnil(lua);
-                    while (lua_next(lua, -2))
-                    {
-                        if (lua_type(lua, -2) == LUA_TSTRING && !lua_istable(lua, -1))
-                        {
-                            m_LUALibraryFunctions.insert(name + "." + lua_tostring(lua, -2));
-                        }
-                        lua_pop(lua, 1);
-                    }
-                }
-                else
-                {
-                    m_LUALibraryFunctions.insert(name);
-                }
-            }
-            lua_pop(lua, 1);
-        }
-        lua_close(lua);
     }
 
     void Context::RefreshDocuments()

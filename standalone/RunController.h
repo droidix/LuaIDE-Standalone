@@ -10,6 +10,7 @@ class QMainWindow;
 
 namespace LUAEditor
 {
+    class LuaVersion;
     class ScriptOutput;
 
     class RunController final : public QObject
@@ -24,7 +25,7 @@ namespace LUAEditor
         bool HasEntry() const { return !m_entry.isEmpty(); }
         bool IsBusy() const { return m_process.state() != QProcess::NotRunning || m_restart; }
         bool CanRestart() const { return !m_lastScript.isEmpty() && !m_stopping; }
-        void Start(const QString& path, bool debug);
+        void Start(const QString& path, bool debug, const LuaVersion& version);
         void Stop();
         void Restart();
         void SetConnected(bool connected);

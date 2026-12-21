@@ -34,11 +34,12 @@ namespace LUAEditor
         ~LUASyntaxHighlighter();
 
         void highlightBlock(const QString& text) override;
+        void ReloadKeywords();
         //set to -1 to disable bracket highlighting
         void SetBracketHighlighting(int openBracketPos, int closeBracketPos);
 
         //this is done using QT extraSelections not regular highlighting
-        QList<QTextEdit::ExtraSelection> HighlightMatchingNames(const QTextCursor& cursor, const QString& text) const;
+        QList<QTextEdit::ExtraSelection> HighlightMatchingNames(const QTextCursor& cursor) const;
 
         //returns empty string if cursor is not currently on a lua name i.e. in a string literal or comment.
         QString GetLUAName(const QTextCursor& cursor);

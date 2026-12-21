@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import zipfile
 
+from package_macos import EXECUTABLES
 from upstream import LFS, REVISION, ROOT, STANDALONE, manifest, original_files, tree
 
 NATIVE = {'.c', '.cpp', '.cc', '.m', '.mm', '.h', '.hpp', '.hxx', '.inl'}
@@ -85,12 +86,12 @@ def measure(repository, build, package):
     count['tree_files'] = count['imported_files'] + count['standalone_files']
     count['new_code_lines'] = count['new_file_code_lines'] + count['adaptation_lines_added']
     if build:
-        for binary in ('LuaIDE', 'LuaIDERunner'):
+        for binary in EXECUTABLES:
             count[binary + '_build_bytes'] = (build / 'LuaIDE.app/Contents/MacOS' / binary).stat().st_size
     if package:
         count['zip_bytes'] = package.stat().st_size
         with zipfile.ZipFile(package) as archive:
-            for binary in ('LuaIDE', 'LuaIDERunner'):
+            for binary in EXECUTABLES:
                 info = archive.getinfo(package.stem + '/LuaIDE.app/Contents/MacOS/' + binary)
                 count[binary + '_packaged_bytes'] = info.file_size
             count['app_payload_bytes'] = sum(entry.file_size for entry in archive.infolist()

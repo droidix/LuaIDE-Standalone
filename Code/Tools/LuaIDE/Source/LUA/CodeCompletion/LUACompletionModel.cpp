@@ -45,6 +45,12 @@ namespace LUAEditor
     CompletionModel::CompletionModel(QObject* pParent)
         : QAbstractItemModel(pParent)
     {
+        ReloadBuiltIns();
+    }
+
+    void CompletionModel::ReloadBuiltIns()
+    {
+        m_builtIns = {};
         const HighlightedWords::LUAKeywordsType* keywords = nullptr;
         HighlightedWords::Bus::BroadcastResult(keywords, &HighlightedWords::Bus::Events::GetLUAKeywords);
         const HighlightedWords::LUAKeywordsType* libraryFuncs = nullptr;
@@ -52,17 +58,24 @@ namespace LUAEditor
 
         for (const auto* names : { keywords, libraryFuncs })
         {
+            // Read-only Find Results panes use this text control while the
+            // main window is still constructing its language selector.
+            if (!names)
+            {
+                continue;
+            }
             for (const auto& name : *names)
             {
                 m_builtIns.AddName(QString::fromUtf8(name.c_str()).split(luaSplitRegex));
             }
         }
-        OnScopeNamesUpdated(QStringList());
+        OnScopeNamesUpdated(m_scopeNames);
     }
 
     void CompletionModel::OnScopeNamesUpdated(const QStringList& scopeNames)
     {
         beginResetModel();
+        m_scopeNames = scopeNames;
         m_root = m_builtIns;
         for (const auto& scopeName : scopeNames)
         {

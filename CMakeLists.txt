@@ -39,6 +39,7 @@ function(upstream_files target)
         include("${list}")
         if(target STREQUAL "AzCore")
             list(FILTER FILES EXCLUDE REGEX "^(Compression/|IO/Compressor)")
+            list(REMOVE_ITEM FILES ${az_lua_sources})
         endif()
         list(TRANSFORM FILES PREPEND "${dir}/")
         target_sources(${target} PRIVATE ${FILES})
@@ -51,13 +52,17 @@ function(az_library target)
     target_include_directories(${target} PUBLIC "${root}" "${root}/Platform/Common" "${root}/Platform/Mac")
 endfunction()
 
+# Only these AzCore files use Lua's C API. Compile them against the same
+# headers as their runner and share the rest of the engine across versions.
+set(az_lua_sources Script/ScriptContext.cpp Script/ScriptContextDebug.cpp
+    Script/ScriptProperty.cpp Script/ScriptPropertyTable.cpp Script/ScriptSystemComponent.cpp)
 az_library(AzCore)
 upstream_files(AzCore "${framework}/AzCore/AzCore/azcore_files.cmake"
     "${framework}/AzCore/AzCore/std/azstd_files.cmake" "${framework}/AzCore/Platform/Mac/platform_mac_files.cmake")
 foreach(allocator OSAllocator PoolAllocator SystemAllocator)
     set_source_files_properties("${framework}/AzCore/AzCore/Memory/${allocator}.cpp" PROPERTIES COMPILE_DEFINITIONS O3DE_STACK_CAPTURE_DEPTH=3)
 endforeach()
-target_link_libraries(AzCore PUBLIC lua cityhash rapid "-framework AppKit" "-framework Foundation" PRIVATE mimalloc)
+target_link_libraries(AzCore PUBLIC cityhash rapid "-framework AppKit" "-framework Foundation" PRIVATE mimalloc)
 target_precompile_headers(AzCore PRIVATE
     "$<$<COMPILE_LANGUAGE:CXX>:<AzCore/Component/Component.h$<ANGLE-R>>"
     "$<$<COMPILE_LANGUAGE:CXX>:<AzCore/Serialization/SerializeContext.h$<ANGLE-R>>")
@@ -110,6 +115,8 @@ set_source_files_properties("${PROJECT_BINARY_DIR}/AzQtComponents_autogen/mocs_c
 
 set(ide "${PROJECT_SOURCE_DIR}/Code/Tools/LuaIDE")
 add_library(LuaIDEApp OBJECT standalone/RunController.cpp standalone/RunController.h
+    standalone/LuaVersion.cpp standalone/LuaVersion.h
+    standalone/SyntaxChecker.cpp standalone/SyntaxChecker.h
     standalone/ScriptOutput.cpp standalone/ScriptOutput.h
     standalone/WorkspacePanel.cpp standalone/WorkspacePanel.h standalone/WorkspacePreferences.h)
 target_include_directories(LuaIDEApp PRIVATE standalone)
@@ -121,13 +128,48 @@ target_sources(LuaIDEApp PRIVATE ${FILES} "${tools}/UI/LegacyFramework/Resources
 target_include_directories(LuaIDEApp PRIVATE "${ide}" "${ide}/Source/Editor" "${ide}/Source/LUA")
 target_compile_definitions(LuaIDEApp PRIVATE STANDALONETOOLS_ENABLE_LUA_IDE)
 az_ui(LuaIDEApp "${ide}")
-target_link_libraries(LuaIDEApp PUBLIC AzToolsFramework)
 
-add_executable(LuaIDERunner standalone/Runner.cpp standalone/DebugSession.cpp)
-target_link_libraries(LuaIDERunner PRIVATE RemoteTools)
-# Keep Lua's public C API available to require() even with -dead_strip.
-target_link_options(LuaIDERunner PRIVATE "LINKER:-exported_symbol,_lua_*"
-    "LINKER:-exported_symbol,_luaL_*" "LINKER:-exported_symbol,_luaopen_*")
+include(CTest)
+# Generate completion lists from the bundled standard libraries so the editor
+# can load matching completions directly from resources when switching versions.
+list(TRANSFORM az_lua_sources PREPEND "${framework}/AzCore/AzCore/")
+set(library_script "${PROJECT_SOURCE_DIR}/scripts/standard-library.lua")
+set(library_dir "${PROJECT_BINARY_DIR}/lua-library")
+file(MAKE_DIRECTORY "${library_dir}")
+foreach(version 5.1 5.2 5.3 5.4 5.5)
+    if(version STREQUAL "5.5")
+        set(suffix "")
+        set(runtime lua)
+    else()
+        set(suffix "-${version}")
+        string(REPLACE "." "" runtime "lua${version}")
+    endif()
+    set(name LuaIDERunner${suffix})
+    add_library(${name}Script STATIC ${az_lua_sources})
+    target_link_libraries(${name}Script PUBLIC AzCore ${runtime})
+    add_executable(${name} standalone/Runner.cpp standalone/DebugSession.cpp)
+    target_link_libraries(${name} PRIVATE RemoteTools ${name}Script)
+    # Keep Lua's public C API available to require() even with -dead_strip.
+    target_link_options(${name} PRIVATE "LINKER:-exported_symbol,_lua_*"
+        "LINKER:-exported_symbol,_luaL_*" "LINKER:-exported_symbol,_luaopen_*")
+    list(APPEND runners ${name})
+    list(APPEND runner_files "$<TARGET_FILE:${name}>")
+    set(library "${library_dir}/${version}.txt")
+    add_custom_command(OUTPUT "${library}"
+        COMMAND ${name} -- "${library_script}" "${library}" "${version}"
+        DEPENDS ${name} "${library_script}" VERBATIM)
+    list(APPEND libraries "${library}")
+    if(BUILD_TESTING)
+        set(module LuaIDEModuleTest${suffix})
+        add_library(${module} MODULE tests/Module.c)
+        set_target_properties(${module} PROPERTIES PREFIX "" OUTPUT_NAME "luaide_test${suffix}" SUFFIX ".so")
+        target_include_directories(${module} PRIVATE "$<TARGET_PROPERTY:${runtime},INTERFACE_INCLUDE_DIRECTORIES>")
+        target_link_options(${module} PRIVATE "LINKER:-undefined,dynamic_lookup")
+        list(APPEND test_modules ${module})
+    endif()
+endforeach()
+qt_add_resources(LuaIDEApp lua_libraries PREFIX "/lua" BASE "${library_dir}" FILES ${libraries})
+target_link_libraries(LuaIDEApp PUBLIC AzToolsFramework LuaIDERunnerScript)
 
 set(icon "${PROJECT_BINARY_DIR}/LuaIDE.icns")
 add_custom_command(OUTPUT "${icon}" COMMAND /usr/bin/sips -s format icns
@@ -141,34 +183,29 @@ set_target_properties(LuaIDE PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER org.o3de.lu
 add_custom_target(bundle_assets
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:LuaIDE>/MacOS"
         "$<TARGET_BUNDLE_CONTENT_DIR:LuaIDE>/Resources"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:LuaIDERunner>"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${runner_files}
         "$<TARGET_BUNDLE_CONTENT_DIR:LuaIDE>/MacOS"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${icon}" "$<TARGET_BUNDLE_CONTENT_DIR:LuaIDE>/Resources"
-    DEPENDS LuaIDERunner "${icon}" VERBATIM)
+    DEPENDS ${runners} "${icon}" VERBATIM)
 add_dependencies(LuaIDE bundle_assets)
 option(LUAIDE_LINK_MAPS "Generate Apple linker maps for the dependency audit" OFF)
 if(LUAIDE_LINK_MAPS)
-    foreach(target LuaIDE LuaIDERunner)
+    foreach(target LuaIDE ${runners})
         target_link_options(${target} PRIVATE "LINKER:-map,${PROJECT_BINARY_DIR}/${target}.map")
     endforeach()
 endif()
 
-include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Test)
     add_executable(LuaIDEGuiTests tests/GuiTests.cpp tests/WorkspaceTests.cpp tests/NativeMenu.mm)
-    add_dependencies(LuaIDEGuiTests LuaIDERunner)
+    add_dependencies(LuaIDEGuiTests ${runners})
     target_include_directories(LuaIDEGuiTests PRIVATE "${ide}" "${ide}/Source/LUA")
     target_link_libraries(LuaIDEGuiTests PRIVATE LuaIDEApp Qt6::Test)
-    foreach(test IN ITEMS editor close folders workspace debugger execution output program live busy inspection persistence chunks)
+    foreach(test IN ITEMS editor close folders workspace versions version_debug debugger execution output program live busy inspection persistence chunks)
         add_test(NAME ${test} COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/gui.py"
             "$<TARGET_FILE:LuaIDEGuiTests>" ${test})
         set_tests_properties(${test} PROPERTIES RESOURCE_LOCK luaide_port)
     endforeach()
-    add_library(LuaIDEModuleTest MODULE tests/Module.c)
-    set_target_properties(LuaIDEModuleTest PROPERTIES PREFIX "" OUTPUT_NAME "luaide_test" SUFFIX ".so")
-    target_include_directories(LuaIDEModuleTest PRIVATE "${PROJECT_BINARY_DIR}/include")
-    target_link_options(LuaIDEModuleTest PRIVATE "LINKER:-undefined,dynamic_lookup")
     add_test(NAME runner COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/runner.py"
         "$<TARGET_FILE:LuaIDERunner>" "$<TARGET_FILE:LuaIDEModuleTest>")
 endif()
@@ -183,5 +220,5 @@ if(BUILD_TESTING)
             "${PROJECT_SOURCE_DIR}/dist/LuaIDE-${PROJECT_VERSION}-macOS-arm64.zip"
             --test-binary "$<TARGET_FILE:LuaIDEGuiTests>"
             --native-module "$<TARGET_FILE:LuaIDEModuleTest>"
-        DEPENDS package_macos LuaIDEGuiTests LuaIDEModuleTest VERBATIM USES_TERMINAL)
+        DEPENDS package_macos LuaIDEGuiTests ${test_modules} VERBATIM USES_TERMINAL)
 endif()

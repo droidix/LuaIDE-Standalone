@@ -9,9 +9,10 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 
+from package_macos import EXECUTABLES
+
 ROOT = Path(__file__).resolve().parents[1]
 SYSTEM = ('/Applications/Xcode', '/Library/Developer/', '/System/Library/', '/usr/lib/', '/usr/include/')
-TARGETS = ('LuaIDE', 'LuaIDERunner')
 
 
 def link_objects(path):
@@ -26,12 +27,12 @@ def link_objects(path):
 
 
 def collect(build, report):
-    maps = {target: link_objects(build / (target + '.map')) for target in TARGETS}
+    maps = {target: link_objects(build / (target + '.map')) for target in EXECUTABLES}
     for target, objects in maps.items():
         archives = Counter(o.split('.a(')[0] for o in objects if '.a(' in o)
         print(target, 'archive members', dict(sorted(archives.items())))
     commands = json.loads((build / 'compile_commands.json').read_text())
-    compiled = {}
+    compiled = defaultdict(set)
     units = {}
     users = defaultdict(set)
     inputs = defaultdict(set)
@@ -52,8 +53,7 @@ def collect(build, report):
         target = obj.split('.dir/')[0].split('/')[-1]
         name = classify(command['file'])
         archive = f'lib{target}.a({Path(obj).name})'
-        in_map = [app for app in TARGETS if obj in maps[app] or archive in maps[app]]
-        compiled[name] = ','.join(in_map) or '-'
+        compiled[name].update(app for app in EXECUTABLES if obj in maps[app] or archive in maps[app])
         units[obj] = (target, name)
 
     # Filter stale entries for previous build configurations using compile_commands.
@@ -122,7 +122,7 @@ def collect(build, report):
             else:
                 role = 'unobserved'
             categories[role] += 1
-            rows.writerow((name, role, ','.join(sorted(consumers)) or '-', compiled.get(name, '-')))
+            rows.writerow((name, role, ','.join(sorted(consumers)) or '-', ','.join(sorted(compiled.get(name, ()))) or '-'))
     print(len(names), 'imported paths', dict(sorted(categories.items())))
 
 

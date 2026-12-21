@@ -14,12 +14,26 @@ extern "C" {
 #   include <Lua/lauxlib.h>
 }
 
-// Lua 5.5 stores the reference free list at index 1, so the first new reference follows LUA_RIDX_LAST.
-#define AZ_LUA_SCRIPT_CONTEXT_REF       LUA_RIDX_LAST + 1
-#define AZ_LUA_GLOBALS_TABLE_REF        LUA_RIDX_LAST + 2
-#define AZ_LUA_CLASS_TABLE_REF          LUA_RIDX_LAST + 3
-#define AZ_LUA_WEAK_CACHE_TABLE_REF     LUA_RIDX_LAST + 4
-#define AZ_LUA_ERROR_HANDLER_FUN_REF    LUA_RIDX_LAST + 5
+#if LUA_VERSION_NUM == 501
+#define LUA_OK 0
+#define lua_rawlen lua_objlen
+#define lua_pushglobaltable(L) lua_pushvalue(L, LUA_GLOBALSINDEX)
+#endif
+
+// The debug hook needs the first reference allocated by luaL_ref. Lua 5.1
+// has no reserved array entries. Only 5.4 reserves an extra free-list slot
+// after LUA_RIDX_LAST (5.5 includes its free list in the reserved range).
+#if LUA_VERSION_NUM == 501
+constexpr int AZ_LUA_SCRIPT_CONTEXT_REF = 1;
+#elif LUA_VERSION_NUM == 504
+constexpr int AZ_LUA_SCRIPT_CONTEXT_REF = LUA_RIDX_LAST + 2;
+#else
+constexpr int AZ_LUA_SCRIPT_CONTEXT_REF = LUA_RIDX_LAST + 1;
+#endif
+constexpr int AZ_LUA_GLOBALS_TABLE_REF = AZ_LUA_SCRIPT_CONTEXT_REF + 1;
+constexpr int AZ_LUA_CLASS_TABLE_REF = AZ_LUA_SCRIPT_CONTEXT_REF + 2;
+constexpr int AZ_LUA_WEAK_CACHE_TABLE_REF = AZ_LUA_SCRIPT_CONTEXT_REF + 3;
+constexpr int AZ_LUA_ERROR_HANDLER_FUN_REF = AZ_LUA_SCRIPT_CONTEXT_REF + 4;
 
 #define AZ_LUA_CLASS_METATABLE_NAME_INDEX 1 // can we always read the name from the behavior class???
 #define AZ_LUA_CLASS_METATABLE_BEHAVIOR_CLASS 2

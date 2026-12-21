@@ -12,6 +12,14 @@ LuaIDE marks read-only scripts in the tab title. Use **File → Save As** to cre
 
 **View → Show Whitespace** shows or hides space and tab markers in every script. The markers start hidden. LuaIDE remembers your choice across launches.
 
+## Choose a Lua version
+
+Click **Lua 5.5** at the bottom right. LuaIDE bundles Lua 5.1, 5.2, 5.3, 5.4 and 5.5. Your choice applies to all open scripts and the next Run, Debug or Restart. Switching leaves a running script alone. LuaIDE saves the choice on this Mac for the open folder, with a separate choice for sessions without a folder. Selecting **Lua 5.5** restores the default.
+
+Try typing `local n <const> = 42` in a new document. With Lua 5.1 selected, click the error in the status bar to jump to the line. Switch to Lua 5.4 and the error clears. This check reads unsaved text without saving or running it. Completion suggestions and **Help → Lua Documentation** also follow the selected version.
+
+## Run and debug
+
 * **Run Without Debugging** runs the active file in a separate process. Check the Script Output dock.
 * Put the cursor on line 8, press **F9** to toggle a breakpoint and press **F5** to debug.
 * In the View menu, open **Stack**, **LUA Locals** and **Watched Variables**. At line 8, expand `user` and inspect `name`. Use the new-watch row to watch `user`.
@@ -31,6 +39,10 @@ The runner is also available from Terminal. From the unzipped folder run
 
 ```sh
 ./LuaIDE.app/Contents/MacOS/LuaIDERunner examples/hello.lua Andy
+./LuaIDE.app/Contents/MacOS/LuaIDERunner-5.1 examples/hello.lua Andy
+./LuaIDE.app/Contents/MacOS/LuaIDERunner-5.4 --check < examples/hello.lua
 ```
+
+The unsuffixed runner uses Lua 5.5. Use the suffix `-5.1`, `-5.2`, `-5.3` or `-5.4` to select an older runtime in Terminal. Native modules must match the selected Lua version and Mac architecture.
 
 The app is ad-hoc signed and has no Apple notarization. Only run scripts and native modules you trust. They have your normal account privileges. The debugger listens on 127.0.0.1 port 6777. Use one debug target at a time. License texts are in LuaIDE.app/Contents/Resources/Licenses.

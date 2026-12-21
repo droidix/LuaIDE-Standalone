@@ -12,7 +12,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from package_macos import check_bundle, run, runtimes, sign
+from package_macos import RUNNERS, check_bundle, run, runtimes, sign
 
 
 def wait_for_ide(process, app):
@@ -43,18 +43,26 @@ def smoke(app, env, folder, native_module):
     examples = app.parent / 'examples'
     ide = app / 'Contents/MacOS/LuaIDE'
     runner = ide.with_name('LuaIDERunner')
-    hello = examples / 'hello.lua'
+    probe = folder / 'debug version.lua'
+    probe.write_text('print(_VERSION)\n')
+    sessions = [
+        (runner, [examples / 'hello.lua', 'package'], 'Hello, package!\n'),
+        (runner, [examples / 'program.lua'], 'first\t24\t24\ncounter\t5\t7\n'),
+    ]
+    for name in RUNNERS:
+        if name != runner.name:
+            version = name.removeprefix('LuaIDERunner-')
+            sessions.append((ide.with_name(name), [probe], f'Lua {version}\n'))
     with subprocess.Popen([ide], env=env, cwd=folder) as process:
         try:
             wait_for_ide(process, app)
-            for args, expected in [([hello, 'package'], 'Hello, package!\n'),
-                                   ([examples / 'program.lua'], 'first\t24\t24\ncounter\t5\t7\n')]:
-                result = subprocess.run([runner, '--debug', *args], env=env, cwd=folder,
+            for binary, args, expected in sessions:
+                result = subprocess.run([binary, '--debug', *args], env=env, cwd=folder,
                                         text=True, capture_output=True, timeout=22)
                 if process.poll() is not None or result.returncode or result.stdout != expected:
                     raise RuntimeError(f'Packaged IDE status {process.returncode}, runner {result}')
                 time.sleep(0.4)
-            print('Two real debugger connections to the unmodified packaged application completed')
+            print(f'All {len(RUNNERS)} bundled runtimes debugged scripts in the unmodified packaged application')
         finally:
             if process.poll() is None:
                 process.terminate()
@@ -86,7 +94,8 @@ def gui_tests(app, test_binary, env, folder):
     sign(test)
     sign(app)
     run('codesign', '--verify', '--deep', '--strict', app)
-    for mode in ('editor', 'close', 'folders', 'workspace', 'debugger', 'execution', 'output', 'program', 'live', 'busy', 'inspection', 'persistence', 'chunks'):
+    for mode in ('editor', 'close', 'folders', 'workspace', 'versions', 'version_debug', 'debugger', 'execution',
+                 'output', 'program', 'live', 'busy', 'inspection', 'persistence', 'chunks'):
         subprocess.run([sys.executable, ROOT / 'tests/gui.py', driver, mode], env=env, cwd=folder, check=True)
         print('Verified packaged GUI', mode)
 

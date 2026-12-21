@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+RUNNERS = ('LuaIDERunner', 'LuaIDERunner-5.1', 'LuaIDERunner-5.2', 'LuaIDERunner-5.3', 'LuaIDERunner-5.4')
+EXECUTABLES = ('LuaIDE', *RUNNERS)
 PLUGINS = ('platforms/libqcocoa', 'platforms/libqoffscreen', 'styles/libqmacstyle',
            'imageformats/libqgif', 'imageformats/libqsvg', 'iconengines/libqsvgicon')
 FRAMEWORKS = {'QtCore', 'QtGui', 'QtWidgets', 'QtSvg', 'QtSvgWidgets', 'QtXml'}
@@ -48,7 +50,7 @@ def check_bundle(app):
     libs = contents / 'Frameworks'
     qt = sorted(libs.glob('*.framework'))
     plugins = sorted((contents / 'PlugIns').rglob('*.dylib'))
-    executables = [contents / 'MacOS' / name for name in ('LuaIDE', 'LuaIDERunner')]
+    executables = [contents / 'MacOS' / name for name in EXECUTABLES]
     if {f.stem for f in qt} != FRAMEWORKS:
         raise ValueError(f'Unexpected framework set {qt}')
     expected = {contents / 'PlugIns' / (plugin + '.dylib') for plugin in PLUGINS}
@@ -69,6 +71,7 @@ def check_bundle(app):
                 continue
             raise ValueError(f'Unresolved library in {binary}: {path}')
     for name in ('Resources/LuaIDE.icns', 'Resources/qt.conf', 'Resources/Licenses/THIRD_PARTY_NOTICES.md',
+                 'Resources/Licenses/third_party/licenses/Lua-5.1-5.4.txt', 'Resources/Licenses/Code/3rdParty/lua/LICENSE.txt',
                  'Resources/Licenses/Qt/LGPL-3.0-only.txt', 'Resources/Licenses/third_party/licenses/GPL-3.0.txt'):
         if not (contents / name).is_file():
             raise ValueError(f'Missing {name}')
@@ -93,7 +96,7 @@ def package(source, qt, destination):
         resources = contents / 'Resources'
         folder.mkdir()
         # Copy the release deliverables explicitly to exclude stale build or test files.
-        for file in ('MacOS/LuaIDE', 'MacOS/LuaIDERunner', 'Info.plist', 'Resources/LuaIDE.icns'):
+        for file in ('Info.plist', 'Resources/LuaIDE.icns', *('MacOS/' + binary for binary in EXECUTABLES)):
             (contents / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / 'Contents' / file, contents / file)
         run(qt / 'bin/macdeployqt', app, '-no-plugins', '-no-codesign')
@@ -110,9 +113,10 @@ def package(source, qt, destination):
         copy_notices(resources / 'Licenses', qt)
         for framework in (contents / 'Frameworks').glob('*.framework'):
             sign(framework)
-        runner = contents / 'MacOS/LuaIDERunner'
-        run('strip', '-x', runner)
-        sign(runner)
+        for binary in RUNNERS:
+            runner = contents / 'MacOS' / binary
+            run('strip', '-x', runner)
+            sign(runner)
         sign(app)
         check_bundle(app)
         shutil.copytree(ROOT / 'examples', folder / 'examples')

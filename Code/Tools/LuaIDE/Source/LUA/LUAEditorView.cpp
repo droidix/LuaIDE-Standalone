@@ -140,6 +140,12 @@ namespace LUAEditor
         connect(m_gui->m_luaTextEdit->document(), &QTextDocument::contentsChange, m_gui->m_breakpoints, &LUAEditorBreakpointWidget::OnCharsRemoved);
         connect(m_gui->m_luaTextEdit, &LUAEditorPlainTextEdit::FocusChanged, this, &LUAViewWidget::OnPlainTextFocusChanged);
         connect(m_gui->m_luaTextEdit->document(), &QTextDocument::contentsChange, m_gui->m_folding, &FoldingWidget::OnContentChanged);
+        connect(m_gui->m_luaTextEdit->document(), &QTextDocument::contentsChange, this, [this](int, int removed, int added) {
+            if (removed || added)
+            {
+                emit SourceChanged();
+            }
+        });
         connect(m_gui->m_luaTextEdit, &LUAEditorPlainTextEdit::ZoomIn, this, &LUAViewWidget::OnZoomIn);
         connect(m_gui->m_luaTextEdit, &LUAEditorPlainTextEdit::ZoomOut, this, &LUAViewWidget::OnZoomOut);
         connect(m_gui->m_luaTextEdit, &LUAEditorPlainTextEdit::cursorPositionChanged, m_gui->m_folding, static_cast<void(FoldingWidget::*)()>(&FoldingWidget::update));
@@ -167,6 +173,13 @@ namespace LUAEditor
         UpdateFont();
 
         LUABreakpointTrackerMessages::Handler::BusConnect();
+    }
+
+    void LUAViewWidget::ReloadLuaVersion()
+    {
+        m_gui->m_luaTextEdit->ReloadBuiltIns();
+        m_Highlighter->ReloadKeywords();
+        UpdateBraceHighlight();
     }
 
     void LUAViewWidget::Initialize(const DocumentInfo& initialInfo)
@@ -1064,12 +1077,48 @@ namespace LUAEditor
                 m_Highlighter->SetBracketHighlighting(startPos, endPos - 1);
         });
 
-        auto cursor = m_gui->m_luaTextEdit->textCursor();
-        auto text = m_gui->m_luaTextEdit->document()->toPlainText();
+        // A syntax result can change independently of the cursor. Keep the
+        // name highlights so applying it does not scan the entire file again.
+        m_matchingNames = m_Highlighter->HighlightMatchingNames(m_gui->m_luaTextEdit->textCursor());
+        UpdateExtraSelections();
+    }
 
-        m_gui->m_luaTextEdit->setExtraSelections(m_Highlighter->HighlightMatchingNames(cursor, text));
+    void LUAViewWidget::SetSyntaxError(int line, const QString& message)
+    {
+        if (m_syntaxErrorLine != line || m_syntaxError != message)
+        {
+            m_syntaxErrorLine = line;
+            m_syntaxError = message;
+            UpdateExtraSelections();
+        }
+    }
 
-        m_gui->m_luaTextEdit->update();
+    void LUAViewWidget::UpdateExtraSelections()
+    {
+        auto* editor = m_gui->m_luaTextEdit;
+        auto selections = m_matchingNames;
+        if (m_syntaxErrorLine > 0)
+        {
+            const auto block = editor->document()->findBlockByNumber(m_syntaxErrorLine - 1);
+            if (block.isValid())
+            {
+                QTextEdit::ExtraSelection error;
+                error.cursor = QTextCursor(block);
+                error.cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+                error.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+                error.format.setUnderlineColor(QColor("#ff8080"));
+                error.format.setToolTip(m_syntaxError);
+                if (!error.cursor.hasSelection())
+                {
+                    // An incomplete chunk often reports EOF on an empty line.
+                    error.format.setProperty(QTextFormat::FullWidthSelection, true);
+                    error.format.setBackground(QColor(255, 100, 100, 35));
+                }
+                selections.append(error);
+            }
+        }
+        editor->setExtraSelections(selections);
+        editor->update();
     }
 
     void LUAViewWidget::focusInEvent(QFocusEvent* pEvent)

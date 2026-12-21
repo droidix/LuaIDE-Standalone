@@ -8,7 +8,7 @@
 
 **First LuaLS milestone — show live Lua errors in unsaved files.** Open [syntax-error.lua](examples/syntax-error.lua), see the error, finish the assignment and watch the error disappear without saving or running the script.
 
-LuaIDE already provides syntax highlighting, folding, basic completion and a debugger. Today, syntax errors appear in Script Output when a script runs. The [independent editor work](#independent-editor-work) can ship during any stage.
+LuaIDE already provides syntax highlighting, folding, basic completion and a debugger. The selected Lua compiler reports the first syntax error in an unsaved script. Run and Debug also show clickable errors in Script Output. The [independent editor work](#independent-editor-work) can ship during any stage.
 
 ## Before LuaLS integration
 
@@ -68,13 +68,17 @@ return {
 
 ### Choose a Lua version and context
 
-Put two dropdowns in the bottom-right corner of the status bar. **Context** selects the application that hosts the code. **Lua version** selects the language version the IDE checks against. For example, a user can check a standalone script for Lua 5.1 compatibility while keeping the bundled Lua 5.5 runner installed.
+The standalone **Lua version** dropdown is at the bottom right of the status bar. The planned **Context** dropdown will select the application that hosts the code. A host with its own runtime may need a different language target for compatibility checks.
+
+- [x] Bundle Lua 5.1 through 5.5 and use the selected version for standalone Run, Debug and Restart. Keep existing sessions running on their original interpreter.
+- [x] Recheck unsaved buffers and update syntax diagnostics, keyword highlighting, standard library completions and the Lua manual when switching standalone versions.
+- [x] Remember a standalone version per project folder and a separate choice for loose files. Select Lua 5.5 to reset the override.
 
 - [ ] Define the supported Lua versions and default for each host release. Offer **Context default** and only compatible targets from Lua 5.1 through 5.5 and LuaJIT. Show the effective version even when using the default.
 - [ ] For a host with one supported version, such as a Warcraft III map, select it automatically and lock the version control. Explain which host release requires it. Verify the version against each supported game release before shipping its context.
 - [ ] Enforce the same compatibility rules for the dropdown, setup wizard, saved preferences and shared files. If a saved version is incompatible, explain the conflict and use the context default. Preserve the previous context's selection when switching back.
-- [ ] Apply the selected version to syntax checks, diagnostics, standard library completions and documentation. Recheck unsaved buffers immediately. Keep the execution runtime unchanged and flag a known mismatch before Run or Debug.
-- [ ] Remember the context and version override per project folder. Give loose files a standalone default. Restore both selections when reopening a project and offer a way to reset the override.
+- [ ] For hosts with an independent execution runtime, keep it unchanged when selecting the editor target and flag a known mismatch before Run or Debug.
+- [ ] Restore the context and its version override together when reopening a project. Offer a way to reset to the context default.
 - [ ] Load the active context's complete API for the selected host release, including globals, modules, types, constants, functions, callbacks and documentation. Use it for completion, signature help, hover, diagnostics and Go to Definition. Respect restrictions on standard libraries.
 - [ ] Test switching an unsaved script from standalone Lua 5.1 to Warcraft III and back. Verify the version locks and unlocks, Lua 5.1 is restored, and obsolete API suggestions and diagnostics disappear without losing edits. Repeat with an incompatible shared override.
 
@@ -195,7 +199,8 @@ Use JetBrains' [Program Structure Interface](https://plugins.jetbrains.com/docs/
 
 ### Further candidates
 
-- [ ] Evaluate a fallback syntax check with `luaL_loadbufferx` when LuaLS is unavailable and the bundled compiler matches the selected language version. Compile the unsaved text after a short typing pause without executing it, and clear fallback diagnostics when LuaLS returns.
+- [x] Compile unsaved text with the selected bundled interpreter after a short typing pause without executing it.
+- [ ] Coordinate the compiler check with LuaLS. Use the compiler when LuaLS is unavailable and clear fallback diagnostics when LuaLS returns.
 - [ ] Add a diff view for unsaved changes and external file changes.
 - [ ] Add keyboard macro recording and playback.
 - [ ] Add an optional minimap with a visible viewport indicator.

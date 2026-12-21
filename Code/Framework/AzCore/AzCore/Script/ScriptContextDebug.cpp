@@ -651,9 +651,18 @@ void LuaHook(lua_State* l, lua_Debug* ar)
     lua_getinfo(l, "Sunl", ar);
     ar->source = resolveSource(ar->source);
 
-    if (ar->event == LUA_HOOKCALL || ar->event == LUA_HOOKTAILCALL)
+#if LUA_VERSION_NUM == 501
+    // Lua 5.1 reports an extra return for a tail call instead of replacing
+    // the caller at the time of the call.
+    const bool tailCall = false;
+    const bool returning = ar->event == LUA_HOOKRET || ar->event == LUA_HOOKTAILRET;
+#else
+    const bool tailCall = ar->event == LUA_HOOKTAILCALL;
+    const bool returning = ar->event == LUA_HOOKRET;
+#endif
+    if (ar->event == LUA_HOOKCALL || tailCall)
     {
-        if (ar->event == LUA_HOOKTAILCALL && context->m_currentStackLevel >= 0)
+        if (tailCall && context->m_currentStackLevel >= 0)
         {
             context->PopCallstack();
             --context->m_currentStackLevel;
@@ -687,7 +696,7 @@ void LuaHook(lua_State* l, lua_Debug* ar)
         }
         context->m_currentStackLevel++;
     }
-    else if (ar->event == LUA_HOOKRET)
+    else if (returning)
     {
         // remove from callstack
         if (context->m_isRecordCallstack)
@@ -1173,6 +1182,24 @@ ScriptContextDebug::ReadValue(DebugValue& value, ValueInspection& inspection, bo
     }
 }
 
+static bool PushWatchNumber(lua_State* l, const char* text)
+{
+#if LUA_VERSION_NUM >= 503
+    return lua_stringtonumber(l, text) != 0;
+#else
+    // Let older Lua versions parse numbers using their own rules.
+    lua_pushstring(l, text);
+    const bool valid = lua_isnumber(l, -1);
+    const lua_Number number = lua_tonumber(l, -1);
+    lua_pop(l, 1);
+    if (valid)
+    {
+        lua_pushnumber(l, number);
+    }
+    return valid;
+#endif
+}
+
 //=========================================================================
 // WriteValue
 // [8/16/2012]
@@ -1226,7 +1253,7 @@ ScriptContextDebug::WriteValue(const DebugValue& value, const char* valueName, i
     } break;
     case LUA_TNUMBER:
     {
-        if (!lua_stringtonumber(l, value.m_value.c_str()))
+        if (!PushWatchNumber(l, value.m_value.c_str()))
         {
             return;
         }
@@ -1543,7 +1570,7 @@ ScriptContextDebug::GetValue(DebugValue& value)
     for (const auto& token : tokens)
     {
         // Attempt to convert token to a number
-        if (!lua_stringtonumber(l, token.c_str()))
+        if (!PushWatchNumber(l, token.c_str()))
         {
             lua_pushlstring(l, token.c_str(), token.length());
         }

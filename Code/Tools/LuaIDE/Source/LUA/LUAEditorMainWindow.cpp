@@ -35,8 +35,10 @@
 #include "LUAEditorGoToLineDialog.hxx"
 #include "LUAEditorSettingsDialog.hxx"
 #include "LUAEditorView.hxx"
+#include "LuaVersion.h"
 #include "RecentFiles.h"
 #include "RunController.h"
+#include "SyntaxChecker.h"
 #include "WorkspacePanel.h"
 #include "DocumentPath.h"
 #include "WatchesPanel.hxx"
@@ -94,6 +96,14 @@ namespace LUAEditor
         //m_currentTabContextMenuUUID = AZ::Uuid::CreateNull();
         m_gui = azcreate(Ui::LUAEditorMainWindow, ());
         m_gui->setupUi(this);
+        m_luaVersion = new LuaVersion(statusBar());
+        connect(m_luaVersion, &LuaVersion::Activated, this, [this] {
+            if (auto* view = GetCurrentView())
+            {
+                view->setFocus();
+            }
+        }, Qt::QueuedConnection);
+        m_syntax = new SyntaxChecker(this, m_luaVersion);
         m_runner = new RunController(this, m_gui->m_dockLog);
         connect(m_runner, &RunController::SourceRequested, this, [this](const QString& path, int line)
         {
@@ -151,6 +161,7 @@ namespace LUAEditor
         connect(m_workspace, &WorkspacePanel::FileRequested, this, &LUAEditorMainWindow::OpenFile);
         connect(m_workspace, &WorkspacePanel::ProjectSettingsRequested, m_runner, &RunController::Configure);
         connect(m_workspace, &WorkspacePanel::FolderChanged, m_runner, &RunController::SetFolder);
+        connect(m_workspace, &WorkspacePanel::FolderChanged, m_luaVersion, &LuaVersion::SetFolder);
         configure->setEnabled(false);
         connect(m_workspace, &WorkspacePanel::FolderChanged, this, [this, configure](const QString& root)
         {
@@ -468,7 +479,7 @@ namespace LUAEditor
 
     void LUAEditorMainWindow::OnLuaDocumentation()
     {
-        QDesktopServices::openUrl(QUrl("https://o3de.org/docs/user-guide/scripting/lua/"));
+        QDesktopServices::openUrl(QUrl("https://www.lua.org/manual/" + m_luaVersion->Number() + "/"));
     }
 
     void LUAEditorMainWindow::OnMenuCloseCurrentWindow()
@@ -520,6 +531,8 @@ namespace LUAEditor
         luaDockWidget->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable);//do not add floatable!
         luaDockWidget->setAssetId(docInfo.m_assetId);
         LUAViewWidget* luaViewWidget = aznew LUAViewWidget();
+        m_syntax->Track(luaViewWidget);
+        connect(m_luaVersion, &LuaVersion::Changed, luaViewWidget, &LUAViewWidget::ReloadLuaVersion);
         luaViewWidget->SetLuaDockWidget(luaDockWidget);
         luaViewWidget->SetShowWhitespace(m_gui->actionShowWhitespace->isChecked());
         connect(m_gui->actionShowWhitespace, &QAction::toggled, luaViewWidget, &LUAViewWidget::SetShowWhitespace);
@@ -550,6 +563,7 @@ namespace LUAEditor
 
         m_dOpenLUAView.insert(AZStd::make_pair(docInfo.m_assetId, TrackedLUAView(luaDockWidget, luaViewWidget, docInfo.m_assetId)));
         m_lastFocusedAssetId = docInfo.m_assetId;
+        m_syntax->ShowCurrent();
         m_CtrlTabOrder.push_front(docInfo.m_assetId);
         //if (m_dOpenLUAView.size() == 1)
         {
@@ -777,7 +791,7 @@ namespace LUAEditor
                 }
             }
         }
-        m_runner->Start(path, debug);
+        m_runner->Start(path, debug, *m_luaVersion);
     }
 
     void LUAEditorMainWindow::OnRemoteToolsEndpointListChanged()
@@ -1094,6 +1108,7 @@ namespace LUAEditor
         if (m_lastFocusedAssetId == assetId)
         {
             m_lastFocusedAssetId = "";
+            m_syntax->ShowCurrent();
         }
 
         //if there are no open views then null out the last focused document it should be invalid now
@@ -1722,6 +1737,7 @@ namespace LUAEditor
         }
 
         m_lastFocusedAssetId = assetId;
+        m_syntax->ShowCurrent();
 
         if (!m_bIgnoreFocusRequests)
         {

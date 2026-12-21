@@ -18,6 +18,27 @@ endfunction()
 
 archive(lua "https://github.com/lua/lua/archive/refs/tags/v5.5.1.tar.gz"
     ffed0b0e2987e66b0142491b26c63170ffd2d86e425ff3703799f4933fd91810)
+
+# Release archives have a src/ directory and separate C sources. Keep each
+# public header tree private to consumers of that exact interpreter ABI.
+function(lua_release target version sha256)
+    archive(${target} "https://www.lua.org/ftp/lua-${version}.tar.gz" "${sha256}")
+    set(src "${${target}_SOURCE_DIR}/src")
+    file(GLOB sources "${src}/*.c")
+    list(REMOVE_ITEM sources "${src}/lua.c" "${src}/luac.c" "${src}/print.c")
+    add_library(${target} STATIC ${sources})
+    # Lua 5.1's LUA_USE_MACOSX selects the obsolete dyld object loader.
+    target_compile_definitions(${target} PRIVATE LUA_USE_POSIX LUA_USE_DLOPEN)
+    foreach(header lua.h lauxlib.h lualib.h luaconf.h)
+        configure_file("${src}/${header}" "${target}/include/Lua/${header}" COPYONLY)
+    endforeach()
+    target_include_directories(${target} SYSTEM PUBLIC "${PROJECT_BINARY_DIR}/${target}/include")
+endfunction()
+lua_release(lua51 5.1.5 2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333)
+lua_release(lua52 5.2.4 b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b)
+lua_release(lua53 5.3.6 fc5fd69bb8736323f026672b1b7235da613d7177e72558893a0bdcd320466d60)
+lua_release(lua54 5.4.9 2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6)
+
 archive(rapidjson "https://github.com/Tencent/rapidjson/archive/24b5e7a8b27f42fa16b96fc70aade9106cf7102f.tar.gz"
     2d2601a82d2d3b7e143a3c8d43ef616671391034bc46891a9816b79cf2d3e7a8)
 archive(mimalloc "https://github.com/microsoft/mimalloc/archive/refs/tags/v3.7.2.tar.gz"

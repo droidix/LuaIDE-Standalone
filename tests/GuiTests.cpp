@@ -41,6 +41,7 @@
 #include <QTest>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QToolTip>
 #include <QWidgetAction>
 #include <algorithm>
@@ -962,6 +963,179 @@ namespace
                 &LUAEditor::Context_DocumentManagement::OnLoadDocument, AZStd::string(relative.toUtf8().constData()), true);
             focus(file);
         };
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "versions")
+        {
+            auto* versions = window->statusBar()->findChild<QComboBox*>("luaVersion");
+            if (!versions || !versions->isVisible() || versions->count() != 5 || versions->currentText() != "Lua 5.5")
+            {
+                fail("missing Lua version selector or incorrect default");
+            }
+            auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+            const auto saved = editor->toPlainText();
+            editor->moveCursor(QTextCursor::End);
+            editor->insertPlainText("local n <const> = 42\n");
+            const auto unsaved = editor->toPlainText();
+            view->SetCursorPosition(1, 0);
+            if (!window->isActiveWindow())
+            {
+                QApplication::setActiveWindow(window->window());
+            }
+            editor->setFocus();
+            QTest::mouseClick(versions, Qt::LeftButton);
+            auto* choices = versions->view();
+            wait([&] { return choices->isVisible(); }, "version dropdown did not open");
+            if (const auto capture = qEnvironmentVariable("LUAIDE_SCREENSHOT"); !capture.isEmpty())
+            {
+                choices->window()->grab().save(capture + "-menu.png");
+            }
+            auto first = versions->model()->index(versions->findText("Lua 5.1"), 0);
+            const QPoint firstRow = choices->visualRect(first).center();
+            // Let the popup process the opening release before a second click.
+            QTest::mouseMove(choices->viewport(), firstRow);
+            QTest::qWait(QApplication::doubleClickInterval() + 10);
+            QTest::mouseClick(choices->viewport(), Qt::LeftButton, {}, firstRow);
+            wait([&] { return !choices->isVisible() && versions->currentText() == "Lua 5.1"; },
+                "clicking Lua 5.1 did not select it");
+            // Offscreen can deactivate the whole window when a popup closes.
+            // Qt records the widget which receives typing when it is active.
+            wait([&] { return window->focusWidget() == editor && (!window->isActiveWindow() || editor->hasFocus()); },
+                "choosing Lua 5.1 did not restore editing focus");
+            auto* diagnostic = window->statusBar()->findChild<QToolButton*>("luaSyntaxError");
+            auto marked = [&](int line) {
+                return std::ranges::any_of(editor->extraSelections(), [=](const auto& selection) {
+                    return selection.cursor.blockNumber() == line - 1 &&
+                        selection.format.underlineStyle() == QTextCharFormat::WaveUnderline;
+                });
+            };
+            wait([&] { return diagnostic && diagnostic->isVisible() && diagnostic->text().contains("Line 10") &&
+                marked(10); }, "Lua 5.1 did not recheck the unsaved buffer");
+            if (const auto capture = qEnvironmentVariable("LUAIDE_SCREENSHOT"); !capture.isEmpty())
+            {
+                window->grab().save(capture);
+            }
+            if (editor->textCursor().blockNumber() != 0 || editor->toPlainText() != unsaved || !view->IsModified())
+            {
+                fail("a version change altered the buffer or cursor");
+            }
+            diagnostic->click();
+            if (editor->textCursor().blockNumber() != 9)
+            {
+                fail("syntax diagnostic did not navigate to its line");
+            }
+            versions->setCurrentText("Lua 5.4");
+            wait([&] { return !diagnostic->isVisible() && !marked(10); }, "obsolete Lua 5.1 diagnostic stayed visible");
+            versions->setCurrentText("Lua 5.3");
+            wait([&] { return diagnostic->isVisible() && marked(10); }, "Lua 5.3 missed the invalid attribute");
+            const auto originalPath = script;
+            auto* original = view;
+            openFixture("hello.lua");
+            auto* second = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
+            second->moveCursor(QTextCursor::End);
+            second->insertPlainText("local value = 7 // 2\n");
+            versions->setCurrentText("Lua 5.2");
+            wait([&] { return diagnostic->isVisible() && view->SyntaxErrorLine() == 10 && original->SyntaxErrorLine() == 10; },
+                "both unsaved buffers were not checked");
+            versions->setCurrentText("Lua 5.1");
+            versions->setCurrentText("Lua 5.5");
+            versions->setCurrentText("Lua 5.3");
+            wait([&] { return !diagnostic->isVisible() && !view->SyntaxErrorLine() && original->SyntaxErrorLine() == 10; },
+                "syntax errors from a previous version or tab remained visible");
+            second->undo();
+            window->OnFileMenuClose();
+            focus(originalPath);
+            wait([&] { return diagnostic->isVisible() && marked(10); }, "inactive tab lost its diagnostic");
+            editor->undo();
+            wait([&] { return !diagnostic->isVisible() && !marked(10); }, "diagnostic survived undo");
+            if (editor->toPlainText() != saved || view->IsModified())
+            {
+                fail("syntax checks changed the undo history");
+            }
+            editor->moveCursor(QTextCursor::End);
+            editor->insertPlainText("print('running', _VERSION)\n");
+            auto* completer = editor->findChild<QCompleter*>();
+            auto offers = [&](const QString& name) {
+                completer->setCompletionPrefix(name);
+                return completer->currentCompletion() == name.section('.', -1);
+            };
+            for (const QString& version : QStringList{ "5.1", "5.2", "5.3", "5.4", "5.5" })
+            {
+                versions->setCurrentText("Lua " + version);
+                if (offers("goto") != (version != "5.1") || offers("global") != (version == "5.5") ||
+                    offers("setfenv") != (version == "5.1") ||
+                    offers("bit32.band") != (version == "5.2") || offers("utf8.len") != (version >= "5.3") ||
+                    offers("coroutine.close") != (version >= "5.4") || offers("table.create") != (version == "5.5") ||
+                    !offers("math.sqrt"))
+                {
+                    fail(qPrintable("wrong standard library or keywords for Lua " + version));
+                }
+                trigger("action_execute");
+                finished();
+                if (!output->toPlainText().contains("running\tLua " + version + "\n"))
+                {
+                    fail(qPrintable("wrong Lua runtime " + output->toPlainText()));
+                }
+            }
+            versions->setCurrentText("Lua 5.1");
+            trigger("actionRestart");
+            finished();
+            if (!output->toPlainText().contains("running\tLua 5.1\n"))
+            {
+                fail("Restart did not use the selected version");
+            }
+            editor->moveCursor(QTextCursor::End);
+            editor->insertPlainText("local bad = )");
+            trigger("action_execute");
+            finished();
+            auto location = output->document()->find("Mixed Case (1).lua:11");
+            if (location.isNull() || location.charFormat().anchorHref() != script + ":11")
+            {
+                fail(qPrintable("Lua 5.1 syntax error link " + output->toPlainText()));
+            }
+            return;
+        }
+        if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "version_debug")
+        {
+            auto* versions = window->statusBar()->findChild<QComboBox*>("luaVersion");
+            toggle(11);
+            toggle(8);
+            watch("_VERSION");
+            watch("arg[0]");
+            for (const QString& version : QStringList{ "Lua 5.1", "Lua 5.2", "Lua 5.3", "Lua 5.4", "Lua 5.5" })
+            {
+                versions->setCurrentText(version);
+                trigger("action_continue");
+                pause(8);
+                expectValue(watches, "_VERSION", version);
+                expectValue(watches, "arg[0]", script);
+                if (version == "Lua 5.1")
+                {
+                    versions->setCurrentText("Lua 5.4");
+                }
+                trigger("action_stepin");
+                pause(3, "greet");
+                expectValue(watches, "_VERSION", version);
+                expectTable(locals, "person");
+                trigger("action_stepover");
+                pause(4);
+                expectValue(locals, "message", "Hello, LuaIDE");
+                trigger("action_stepout");
+                pause(9);
+                trigger("action_continue");
+                pause(11);
+                expectNumber(locals, "change", 3);
+                if (!locals->model()->setData(findValue(locals, "change"), "17"))
+                {
+                    fail("could not edit a numeric local");
+                }
+                trigger("action_continue");
+                finished();
+                if (!output->toPlainText().contains("Hello, LuaIDE!\n17\t" + version))
+                {
+                    fail(qPrintable("failed to finish debugging " + version));
+                }
+            }
+            return;
+        }
         if (qEnvironmentVariable("LUAIDE_TEST_MODE") == "persistence")
         {
             checkWhitespace(window, false)->trigger();

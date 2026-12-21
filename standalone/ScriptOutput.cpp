@@ -12,6 +12,9 @@
 
 namespace LUAEditor
 {
+    // Lua 5.1's lexer uses MAXSRC instead of the debug API's LUA_IDSIZE.
+    static constexpr int Lua51MaxSource = 80;
+
     ScriptOutput::ScriptOutput(QWidget* parent)
         : QPlainTextEdit(parent)
     {
@@ -24,22 +27,35 @@ namespace LUAEditor
         setMouseTracking(true);
     }
 
-    void ScriptOutput::Begin(const QString& entry, const QString& workingDirectory)
+    void ScriptOutput::Begin(const QString& entry, const QString& workingDirectory, const QString& luaVersion)
     {
         clear();
         m_entry = entry;
         m_workingDirectory = workingDirectory;
+        m_lua51 = luaVersion == "5.1";
         m_pressed.clear();
         viewport()->setCursor(Qt::IBeamCursor);
     }
 
     QString ScriptOutput::ExpandSource(const QString& name, const QString& previousLine) const
     {
-        // Lua's short_src keeps the final bytes of a path after "..." and
-        // reserves one byte for the NUL. The cut can split a UTF-8 character.
+        // Lua 5.1's luaO_chunkid reserves eight bytes for punctuation.
+        // Later releases reserve just the ellipsis and terminating NUL.
+        // The cut can split a UTF-8 character.
         const auto suffix = name.mid(3);
         auto matches = [&](const QString& path) {
             const auto bytes = path.toUtf8();
+            if (m_lua51)
+            {
+                for (const int tail : { Lua51MaxSource - 8, LUA_IDSIZE - 8 })
+                {
+                    if (bytes.size() > tail && QString::fromUtf8(bytes.right(tail)) == suffix)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
             return bytes.size() >= LUA_IDSIZE && QString::fromUtf8(bytes.right(LUA_IDSIZE - 4)) == suffix;
         };
 
@@ -92,7 +108,7 @@ namespace LUAEditor
         {
             return;
         }
-        if (file.startsWith("...") && file.size() < LUA_IDSIZE)
+        if (file.startsWith("...") && file.size() < (m_lua51 ? Lua51MaxSource : LUA_IDSIZE))
         {
             file = ExpandSource(file, block.previous().text());
             if (file.isEmpty())

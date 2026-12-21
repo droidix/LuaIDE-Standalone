@@ -26,10 +26,12 @@ extern "C" {
 #   include <Lua/lualib.h>
 #   include <Lua/lauxlib.h>
 
-    // Lua < 5.3.x defined a union containing double + pointer + long as L_Umaxalign. Lua 5.3+ replaced the
-    // union with the LUAI_MAXALIGN macro (defined in luaconf.h, public API; also used in lauxlib.h's
-    // luaL_Buffer). Wrap it in a union here so existing call sites can keep using sizeof(L_Umaxalign).
+    // Match Lua's alignment for userdata, including releases predating LUAI_MAXALIGN.
+#if defined(LUAI_MAXALIGN)
     union L_Umaxalign { LUAI_MAXALIGN; };
+#else
+    union L_Umaxalign { double u; void* s; long l; lua_Number n; lua_Integer i; };
+#endif
 }
 
 #include <limits>
@@ -4369,7 +4371,11 @@ LUA_API const Node* lua_getDummyNode()
                     {
                         allocator = &m_luaAllocator;
                     }
+#if LUA_VERSION_NUM >= 505
                     m_lua = lua_newstate(&LuaMemoryHook, allocator, luaL_makeseed(nullptr));
+#else
+                    m_lua = lua_newstate(&LuaMemoryHook, allocator);
+#endif
                     AZ_Assert(m_lua, "Failed to create new LUA state!");
                 }
 
@@ -5701,7 +5707,11 @@ LUA_API const Node* lua_getDummyNode()
 
                 // Load file
                 // lua_load should ALWAYS place a function on the stack, but be sure just in case.
+#if LUA_VERSION_NUM == 501
+                if (lua_load(thread, LuaStreamReader, &userData, debugName) == 0)
+#else
                 if (lua_load(thread, LuaStreamReader, &userData, debugName, mode) == 0)
+#endif
                 {
                     return lua_isfunction(thread, -1);
                 }

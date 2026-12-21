@@ -614,6 +614,12 @@ namespace LUAEditor
         cursor.insertText(text);
     }
 
+    void LUAEditorPlainTextEdit::ReloadBuiltIns()
+    {
+        m_completer->popup()->hide();
+        m_completionModel->ReloadBuiltIns();
+    }
+
     void LUAEditorPlainTextEdit::OnScopeNamesUpdated(const QStringList& scopeNames)
     {
         m_completionModel->OnScopeNamesUpdated(scopeNames);

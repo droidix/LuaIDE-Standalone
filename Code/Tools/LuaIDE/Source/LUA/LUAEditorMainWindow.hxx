@@ -63,7 +63,9 @@ namespace LUAEditor
     class LUAViewWidget;
     class LUAEditorSettingsDialog;
     class DebugAttachmentButtonAction;
+    class LuaVersion;
     class RunController;
+    class SyntaxChecker;
     class WorkspacePanel;
 
     //////////////////////////////////////////////////////////////////////////
@@ -368,6 +370,8 @@ namespace LUAEditor
         // Debugging
     private:
         RunController* m_runner = nullptr;
+        LuaVersion* m_luaVersion = nullptr;
+        SyntaxChecker* m_syntax = nullptr;
         QAction* m_stopAction = nullptr;
         void LaunchScript(bool debug, const QString& previous = {});
 

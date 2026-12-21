@@ -63,7 +63,6 @@ namespace LUAEditor
         , private LUAWatchesRequestMessages::Handler
         , private LUATargetContextRequestMessages::Handler
         , private LUAStackRequestMessages::Handler
-        , private HighlightedWords::Handler
     {
         friend class ContextFactory;
     public:
@@ -194,11 +193,6 @@ namespace LUAEditor
         void ApplicationCensus() override;
         //////////////////////////////////////////////////////////////////////////
 
-        //////////////////////////////////////////////////////////////////////////
-        // HighlightedWords
-        const HighlightedWords::LUAKeywordsType* GetLUAKeywords()  override { return &m_LUAKeywords; }
-        const HighlightedWords::LUAKeywordsType* GetLUALibraryFunctions()  override { return &m_LUALibraryFunctions; }
-
         void ResetTargetContexts();
 
     protected:
@@ -222,9 +216,6 @@ namespace LUAEditor
         //virtual void AssetNewRequested(const AzToolsFramework::RegisteredAssetType& descriptor);
         //////////////////////////////////////////////////////////////////////////
 
-
-        void AddDefaultLUAKeywords();
-        void AddDefaultLUALibraryFunctions();
 
         bool m_queuedOpenRecent;
         AZStd::string mostRecentlyOpenedDocumentView;
@@ -264,9 +255,6 @@ namespace LUAEditor
         void RefreshDocuments();
         void ProcessReloadCheck();
         AZStd::unordered_set<AZStd::string> m_reloadCheckDocuments;
-
-        HighlightedWords::LUAKeywordsType m_LUAKeywords;
-        HighlightedWords::LUAKeywordsType m_LUALibraryFunctions;
 
         AZ::IO::FileIOBase* m_fileIO;
 

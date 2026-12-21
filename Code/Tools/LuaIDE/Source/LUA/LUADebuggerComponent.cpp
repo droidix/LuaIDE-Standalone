@@ -8,6 +8,7 @@
 
 #include "LUADebuggerComponent.h"
 #include "LUAEditorContextMessages.h"
+#include "LuaVersion.h"
 
 #include <AzCore/Interface/Interface.h>
 #include <AzCore/Serialization/SerializeContext.h>
@@ -274,7 +275,7 @@ namespace LUADebugger
     void Component::StartRunner()
     {
         AzFramework::RemoteToolsEndpointInfo targetInfo;
-        if (m_remoteTools && GetDesiredTarget(targetInfo) && AZStd::string_view(targetInfo.GetDisplayName()) == "LuaIDERunner")
+        if (m_remoteTools && GetDesiredTarget(targetInfo) && LUAEditor::LuaVersion::IsRunner(targetInfo.GetDisplayName()))
         {
             m_remoteTools->SendRemoteToolsMessage(targetInfo, AzFramework::ScriptDebugRequest(AZ_CRC_CE("StartScript")));
         }

@@ -7,13 +7,15 @@ import subprocess
 import sys
 import tempfile
 
+from package_macos import EXECUTABLES
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def check_build_paths(build, denied):
     # Apple link maps contain raw string literals including Lua's non-UTF-8
     # bytecode signature. Scan paths without decoding or skipping any bytes.
-    for file in ('CMakeCache.txt', 'build.ninja', 'compile_commands.json', 'LuaIDE.map', 'LuaIDERunner.map'):
+    for file in ('CMakeCache.txt', 'build.ninja', 'compile_commands.json', *(binary + '.map' for binary in EXECUTABLES)):
         data = (build / file).read_bytes()
         for path in denied:
             if bytes(path) + b'/' in data:

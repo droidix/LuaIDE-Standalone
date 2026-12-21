@@ -14,18 +14,24 @@ flowchart TD
     Widgets --> Qt[Qt6 Widgets Gui Core SvgWidgets Svg Xml]
     Widgets --> AF[AzFramework subset]
     Tools --> Remote[RemoteTools static component]
-    Runner[LuaIDERunner] --> Remote
+    Runner[One LuaIDERunner per Lua version] --> Remote
+    Runner --> Scripts[AzCore script sources for that version]
+    App --> Scripts55[AzCore script sources for Lua 5.5]
+    Scripts --> Lua[Matching Lua library]
+    Scripts55 --> Lua55[Lua 5.5.1]
+    Scripts --> Core
+    Scripts55 --> Core
     Remote --> AF
     AF --> Net[AzNetworking]
     Net --> Core[AzCore and AZStd]
-    Core --> Deps[Lua 5.5.1, mimalloc, CityHash, RapidXML and RapidJSON]
+    Core --> Deps[mimalloc, CityHash, RapidXML and RapidJSON]
     Core --> Apple[macOS SDK, AppKit and Foundation]
     Net --> Gen[AzAutoGen.py, Jinja2, XML and templates]
     Remote --> Gen
     App -. Loopback TCP 6777 .-> Runner
 ```
 
-The generator produces source for AzNetworking and RemoteTools. The bundle target copies the runner into the app as a sibling executable. The runner never links the GUI. The test driver links the same LuaIDEApp objects with QtTest. A test-only C module resolves its Lua symbols from the runner at load time.
+The generator produces source for AzNetworking and RemoteTools. Five AzCore script sources compile against each version's Lua headers. The GUI and the default runner share the Lua 5.5 build of those files. The bundle target copies all five runners into the app as sibling executables. Each runner links a single interpreter and runs independently of Qt. The test driver links the same LuaIDEApp objects with QtTest. A test-only C module built for each version resolves its Lua symbols from the matching runner at load time.
 
 ## Original build edges and decisions
 
@@ -46,7 +52,7 @@ No rendering, physics, game simulation, animation, audio or terrain implementati
 
 ## File and linker evidence
 
-[dependency-files.tsv](dependency-files.tsv) assigns one role to every imported path and records compiler consumers and executable link-map membership. The inventories cover the Apple Silicon Release configuration including tests. An object in a map can still have individual functions removed by dead stripping.
+[dependency-files.tsv](dependency-files.tsv) records the original Apple Silicon Release inventory with one runner. Regenerate the inventory below to include the four additional runners and their script libraries. The table counts each runner separately and includes the five script sources in AzCore. An object in a map can still have individual functions removed by dead stripping.
 
 | Group | Imported paths | Directly compiled imported files | IDE archive members | Runner archive members |
 | --- | ---: | ---: | ---: | ---: |
@@ -61,7 +67,7 @@ No rendering, physics, game simulation, animation, audio or terrain implementati
 | Code/Editor styles | 2 | 0 | embedded | 0 |
 | Licenses and AzAutoGen | 4 | 0 | 0 | 0 |
 
-The external Lua archive contributes one onelua object to each executable, and mimalloc contributes 31 members to each. RapidXML and RapidJSON are headers. Of the 2,345 imported paths, 510 compile directly, 1,022 are included, 483 supply resources, 16 feed Qt generators, 8 feed packet generation, 13 are build manifests, 16 are attribution, 136 relate to other platforms or tooling, and 141 were unobserved. The latter include many public AzCore headers. See [dependency reduction](dependency-reduction.md) for the criteria used to retain these.
+The GUI and default runner each link one Lua 5.5 `onelua` object. The other runners link the Lua release's individual C objects, 29 for Lua 5.1 and 32 each for 5.2 through 5.4. Each executable links 31 mimalloc members. RapidXML and RapidJSON are headers. Of the 2,345 imported paths, 510 compile directly, 1,022 are included, 483 supply resources, 16 feed Qt generators, 8 feed packet generation, 13 are build manifests, 16 are attribution, 136 relate to other platforms or tooling, and 141 were unobserved. The latter include many public AzCore headers. See [dependency reduction](dependency-reduction.md) for the criteria used to retain these.
 
 For the full per-translation-unit dependency lists run the following in the [build environment](building.md).
 
@@ -71,14 +77,14 @@ cmake --build --preset release
 python3 scripts/dependency_report.py build
 ```
 
-This reads `compile_commands.json`, `ninja -t deps`, both Apple linker maps and the Qt resource manifests. It writes `build/compiler-inputs.json` and `build/dependency-files.tsv`. The index uses `$build/` for generated files and extracted third-party packages. It checks for unexpected compiler inputs outside the source, build and Apple SDK/toolchain paths. Pass `--report docs/dependency-files.tsv` to refresh the tracked inventory.
+This reads `compile_commands.json`, `ninja -t deps`, all six Apple linker maps and the Qt resource manifests. It writes `build/compiler-inputs.json` and `build/dependency-files.tsv`. The index uses `$build/` for generated files and extracted third-party packages. It checks for unexpected compiler inputs outside the source, build and Apple SDK/toolchain paths. Pass `--report docs/dependency-files.tsv` to refresh the tracked inventory.
 
 ## Platform and generated inputs
 
 * The selected Mac source lists use Apple, UnixLike, UnixLikeDefault, Clang and common fallback implementations for file access, process paths, threads, sockets, IPC, atomics, allocator support and diagnostics. The Mac LuaIDE platform manifest is empty. Windows and Linux files retained in the tree do not constitute tested ports.
-* [Packets.cmake](../cmake/Packets.cmake) drives the retained AzAutoGen.py on CorePackets.AutoPackets.xml and RemoteTools.AutoPackets.xml. Five Jinja templates emit AutoPackets headers, inlines and implementation units, plus the RemoteTools dispatcher header and inline. Outputs live under `build/generated`. The Lua public headers are copied into `build/include/Lua`.
-* CMake AUTOMOC, AUTOUIC and AUTORCC produce QObject metadata, forms and embedded resources. The four resource collections are AzQtComponents components and images, LegacyFramework sharedResources, and PropertyEditor Icons. The app icon comes from hex_lua.ico. Neither compiler traces nor a list of directly linked libraries alone captures these inputs.
-* [Dependencies.cmake](../cmake/Dependencies.cmake) pins Qt 6.12.0 rev3, Lua 5.5.1, RapidJSON and mimalloc. The desktop Lua build retains MAKE_LIB and the macOS platform defines. The engine's mobile patch tests whether TARGET_OS_IPHONE is defined even on desktop and disables ordinary OS library calls. The runner uses the matching desktop release. See [third-party notices](../THIRD_PARTY_NOTICES.md).
+* [Packets.cmake](../cmake/Packets.cmake) drives the retained AzAutoGen.py on CorePackets.AutoPackets.xml and RemoteTools.AutoPackets.xml. Five Jinja templates emit AutoPackets headers, inlines and implementation units, plus the RemoteTools dispatcher header and inline. Outputs live under `build/generated`. The Lua 5.5 public headers go into `build/include/Lua`. The other versions have separate include directories such as `build/lua51/include/Lua`.
+* CMake AUTOMOC, AUTOUIC and AUTORCC produce QObject metadata, forms and embedded resources. Alongside the four upstream Qt resource collections, the editor embeds the standard library names collected by [standard-library.lua](../scripts/standard-library.lua) with each runner. The app icon comes from hex_lua.ico.
+* [Dependencies.cmake](../cmake/Dependencies.cmake) pins Qt 6.12.0 rev3, Lua 5.1.5 through 5.5.1, RapidJSON and mimalloc. Lua 5.5 retains MAKE_LIB and the macOS platform defines. The earlier versions use POSIX and dlopen for native module loading. See [third-party notices](../THIRD_PARTY_NOTICES.md).
 
 ## Runtime requirements
 

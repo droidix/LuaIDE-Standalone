@@ -8,6 +8,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
@@ -91,6 +92,7 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
     auto* error = child<QLabel>(dock, "workspaceError");
     auto* retry = child<QPushButton>(dock, "retryFolder");
     auto* runSettings = child<QAction>(window, "actionRunSettings");
+    auto* version = child<QComboBox>(window, "luaVersion");
     auto model = [&] { return qobject_cast<QFileSystemModel*>(tree->model()); };
     auto history = [&]
     {
@@ -154,6 +156,7 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
     if (step == "fresh")
     {
         noFolder();
+        check(version->currentText() == "Lua 5.5", "initial version");
         check(history().isEmpty() && !files->isEnabled() && !error->isVisible(), "fresh history");
         auto* fileMenu = child<QMenu>(window, "menuFile");
         auto* openFile = child<QAction>(window, "actionOpen");
@@ -170,12 +173,14 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
         check(QTest::qWaitFor([&] { return window->GetCurrentView() != nullptr; }, 2000), "file drop");
         checkTab();
         run("from working directory\t0");
+        version->setCurrentText("Lua 5.3");
         noFolder();
         check(history().isEmpty() && !QSettings().contains("workspace/projectFolder"), "loose file adopted its parent");
     }
     else if (step == "switch")
     {
         noFolder();
+        check(version->currentText() == "Lua 5.3", "loose file version was not restored");
         auto* view = checkTab();
         auto* gutter = view->findChild<LUAEditor::LUAEditorBreakpointWidget*>();
         auto* editor = view->findChild<LUAEditor::LUAEditorPlainTextEdit*>();
@@ -197,6 +202,8 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
         });
         child<QPushButton>(dock, "openFolderButton")->click();
         active(project);
+        check(version->currentText() == "Lua 5.5", "new folder inherited loose file version");
+        version->setCurrentText("Lua 5.1");
         check(name->text() == "Map" && options->actions().contains(open) && options->actions().contains(close) &&
             command(options, "Recent Folders")->menu() == name->menu() && command(options, "Reveal in Finder") &&
             command(options, "Copy Folder Path"), "folder menu or title");
@@ -228,6 +235,8 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
         check(QDir().mkpath(second), "create second project");
         retry->click();
         active(second);
+        check(version->currentText() == "Lua 5.5", "version leaked between folders named Map");
+        version->setCurrentText("Lua 5.2");
         check(!previous && filter->textFilter().isEmpty() && !child<QAction>(window, "actionRestart")->isEnabled(),
             "old model, filter or restart survived the switch");
         check(history() == QStringList{ second, project } && recent->actions()[0]->text().contains("~/two/Map") &&
@@ -241,6 +250,7 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
         }
         name->menu()->actions()[1]->trigger();
         active(project);
+        check(version->currentText() == "Lua 5.1", "folder version was not restored");
         const auto permissions = QFile::permissions(second);
         check(QFile::setPermissions(second, QFile::ExeOwner), "restrict folder permissions");
         recent->actions()[1]->trigger();
@@ -259,6 +269,7 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
         previous = model();
         close->trigger();
         noFolder();
+        check(version->currentText() == "Lua 5.3", "closing the folder did not restore the loose file version");
         check(!previous && !QSettings().contains("workspace/projectFolder"), "closed workspace still active");
         check(checkTab() == view && view->IsModified() && editor->toPlainText() == "-- changed " + original &&
             gutter->HasBreakpoint(2) && editor->document()->isUndoAvailable(), "folder change damaged tab or breakpoint");
@@ -314,6 +325,7 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
         tree->expand(model()->index(project + "/src/lib"));
         expanded();
         window->OpenFolder(second);
+        check(version->currentText() == "Lua 5.2", "second folder version was not restored");
         run("from working directory\t0");
         window->OpenFolder(project);
         expanded();
@@ -325,6 +337,8 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
     {
         checkTab();
         active(project);
+        check(version->currentText() == "Lua 5.1", "folder version was not restored on launch");
+        version->setCurrentText("Lua 5.5");
         check(history().size() == 6 && history().first() == project, "history after launch");
         check(dock->isHidden(), "dock visibility was not preserved");
         dock->show();
@@ -344,6 +358,7 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
         check(QDir().rename(home + "/offline", project), "reconnect fixture");
         retry->click();
         active(project);
+        check(version->currentText() == "Lua 5.5", "resetting the project version was not preserved");
         expanded();
         const auto recentFiles = files->actions();
         command(recent, "Clear Recent Folders")->trigger();

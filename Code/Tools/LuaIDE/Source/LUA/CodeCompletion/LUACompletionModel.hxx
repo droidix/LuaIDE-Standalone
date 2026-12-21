@@ -29,6 +29,7 @@ namespace LUAEditor
         AZ_CLASS_ALLOCATOR(CompletionModel, AZ::SystemAllocator);
 
         CompletionModel(QObject *pParent = nullptr);
+        void ReloadBuiltIns();
 
         QVariant data(const QModelIndex& index, int role) const override;
         Qt::ItemFlags flags(const QModelIndex& index) const override;
@@ -56,5 +57,6 @@ namespace LUAEditor
 
         LUAName m_root;
         LUAName m_builtIns;
+        QStringList m_scopeNames;
     };
 }

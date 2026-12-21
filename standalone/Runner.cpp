@@ -13,6 +13,41 @@ namespace
 {
     namespace fs = std::filesystem;
 
+    // Check the editor buffer using this release's file loader, including its
+    // shebang handling. Never open libraries or execute the resulting chunk.
+    int CheckSyntax()
+    {
+        std::unique_ptr<lua_State, decltype(&lua_close)> vm(luaL_newstate(), lua_close);
+        if (!vm)
+        {
+            std::fputs("Could not create Lua state\n", stderr);
+            return 2;
+        }
+#if LUA_VERSION_NUM == 501
+        // 5.1 lacks a text-only mode. Its stdin reader inserts a newline
+        // after a shebang, so only the first byte can introduce bytecode.
+        const int first = std::getc(stdin);
+        if (first == LUA_SIGNATURE[0])
+        {
+            std::fputs("stdin:1: expected Lua source text\n", stderr);
+            return 1;
+        }
+        if (first != EOF)
+        {
+            std::ungetc(first, stdin);
+        }
+        const int status = luaL_loadfile(vm.get(), nullptr);
+#else
+        const int status = luaL_loadfilex(vm.get(), nullptr, "t");
+#endif
+        if (status != LUA_OK)
+        {
+            std::fprintf(stderr, "%s\n", lua_tostring(vm.get(), -1));
+            return status == LUA_ERRSYNTAX ? 1 : 2;
+        }
+        return 0;
+    }
+
     // luaL_traceback prints short_src, which can omit even the parent
     // directory. Recover each file from its live frame before Lua unwinds.
     void ExpandTracebackPaths(lua_State* state, size_t messageLength)
@@ -36,17 +71,44 @@ namespace
             {
                 continue;
             }
-            // Lua 5.5 consumes one frame for the marker, then skips N more.
+            lua_Debug frame;
+#if LUA_VERSION_NUM >= 504
+            // Lua 5.4+ consumes one frame for the marker, then skips N more.
             int skipped = 0;
             if (row.starts_with("...\t(skipping ") && std::sscanf(row.data(), "...\t(skipping %d levels)", &skipped) == 1)
             {
                 level += skipped + 1;
                 continue;
             }
+#else
+            // Older tracebacks print only "...". Find the end of the live
+            // stack and align the final group of frames with the trace.
+            if (row.starts_with("...\n"))
+            {
+                int end = level * 2;
+                while (lua_getstack(state, end, &frame))
+                {
+                    end *= 2;
+                }
+                while (level + 1 < end)
+                {
+                    const int mid = (level + end) / 2;
+                    if (lua_getstack(state, mid, &frame))
+                    {
+                        level = mid;
+                    }
+                    else
+                    {
+                        end = mid;
+                    }
+                }
+                level = end - (LUA_VERSION_NUM == 501 ? 10 : 11);
+                continue;
+            }
+#endif
 
-            lua_Debug frame;
             if (row.starts_with("...") && lua_getstack(state, level, &frame) && lua_getinfo(state, "S", &frame) &&
-                frame.source[0] == '@' && frame.srclen > LUA_IDSIZE && row.starts_with(frame.short_src))
+                frame.source[0] == '@' && std::string_view(frame.source + 1) != frame.short_src && row.starts_with(frame.short_src))
             {
                 const std::string_view abbreviated(frame.short_src);
                 if (copied == 0 && trace.starts_with(abbreviated) && trace[abbreviated.size()] == ':')
@@ -78,7 +140,16 @@ namespace
                 message = lua_pushfstring(state, "(error object is a %s value)", luaL_typename(state, 1));
             }
         }
+#if LUA_VERSION_NUM == 501
+        // Lua 5.1 provides traceback only through the debug library. Skip
+        // both its own frame and this message handler.
+        lua_pushvalue(state, lua_upvalueindex(1));
+        lua_pushstring(state, message);
+        lua_pushinteger(state, 2);
+        lua_call(state, 2, 1);
+#else
         luaL_traceback(state, state, message, 1);
+#endif
         ExpandTracebackPaths(state, std::string_view(message).size());
         return 1;
     }
@@ -127,7 +198,14 @@ namespace
         }
         lua_setglobal(state, "arg");
 
+#if LUA_VERSION_NUM == 501
+        lua_getglobal(state, "debug");
+        lua_getfield(state, -1, "traceback");
+        lua_remove(state, -2);
+        lua_pushcclosure(state, Traceback, 1);
+#else
         lua_pushcfunction(state, Traceback);
+#endif
         int status = luaL_loadfile(state, script.c_str());
         if (status == LUA_OK)
         {
@@ -156,7 +234,12 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::setvbuf(stderr, nullptr, _IONBF, 0);
-    constexpr auto usage = "Usage: LuaIDERunner [--debug] [--cwd directory] [--] script.lua [args...]\n";
+    constexpr auto usage = "Usage: LuaIDERunner [--debug] [--cwd directory] [--] script.lua [args...]\n"
+                           "       LuaIDERunner --check < script.lua\n";
+    if (argc == 2 && std::string_view(argv[1]) == "--check")
+    {
+        return CheckSyntax();
+    }
     bool debug = false;
     int index = 1;
     std::error_code error;

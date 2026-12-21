@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 #include "RunController.h"
 #include "DocumentPath.h"
+#include "LuaVersion.h"
 #include "ScriptOutput.h"
 
 #include <AzCore/Interface/Interface.h>
 #include <AzFramework/Script/ScriptRemoteDebuggingConstants.h>
 #include <AzNetworking/Framework/INetworking.h>
 
-#include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QFileDialog>
@@ -158,7 +158,7 @@ namespace LUAEditor
         return m_entry.isEmpty() ? active : DocumentPath(QDir(m_folder).absoluteFilePath(m_entry));
     }
 
-    void RunController::Start(const QString& path, bool debug)
+    void RunController::Start(const QString& path, bool debug, const LuaVersion& version)
     {
         if (IsBusy() || path.isEmpty())
         {
@@ -170,10 +170,10 @@ namespace LUAEditor
         m_stderr.resetState();
         const QString cwd = m_workingDirectory.isEmpty() ? QFileInfo(path).absolutePath() :
             QDir::cleanPath(QDir(m_folder).absoluteFilePath(m_workingDirectory));
-        m_output->Begin(path, cwd);
+        m_output->Begin(path, cwd, version.Number());
         m_dock->show();
         m_dock->raise();
-        m_output->Append((debug ? tr("Debugging %1\n") : tr("Running %1\n")).arg(path));
+        m_output->Append((debug ? tr("Debugging %1 with Lua %2\n") : tr("Running %1 with Lua %2\n")).arg(path, version.Number()));
         if (!QDir(cwd).exists())
         {
             Finish(tr("Working directory does not exist. %1").arg(cwd));
@@ -195,7 +195,7 @@ namespace LUAEditor
         }
         arguments << "--" << path << QProcess::splitCommand(m_arguments);
         m_process.setWorkingDirectory(cwd);
-        m_process.start(QCoreApplication::applicationDirPath() + "/LuaIDERunner", arguments);
+        m_process.start(version.RunnerPath(), arguments);
         emit Changed();
     }
 

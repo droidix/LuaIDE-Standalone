@@ -10,7 +10,7 @@ namespace LUAEditor
         Q_OBJECT
     public:
         explicit ScriptOutput(QWidget* parent);
-        void Begin(const QString& entry, const QString& workingDirectory);
+        void Begin(const QString& entry, const QString& workingDirectory, const QString& luaVersion);
         void Append(const QString& text, bool error = false);
 
     signals:
@@ -26,6 +26,7 @@ namespace LUAEditor
         void LinkSource(const QTextBlock& block);
         QString m_entry;
         QString m_workingDirectory;
+        bool m_lua51 = false;
         QString m_pressed;
     };
 }

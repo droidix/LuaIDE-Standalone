@@ -31,6 +31,7 @@ namespace LUAEditor
         void SetUseSpaces(bool useSpaces) { m_useSpaces = useSpaces; }
         void UpdateFont(QFont font, int tabSize);
         void SetGetLuaName(AZStd::function<QString(const QTextCursor&)> lambda) { m_getLUAName = lambda; }
+        void ReloadBuiltIns();
 
         QRectF GetBlockBoundingGeometry(const QTextBlock& block) const;
         void ForEachVisibleBlock(AZStd::function<void(QTextBlock& block, const QRectF&)> operation) const;

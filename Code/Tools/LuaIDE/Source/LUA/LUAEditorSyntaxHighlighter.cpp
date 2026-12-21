@@ -552,6 +552,14 @@ namespace LUAEditor
         BuildRegExes();
     }
 
+    void LUASyntaxHighlighter::ReloadKeywords()
+    {
+        m_highlightingRules.clear();
+        m_currentScopeBlock = -1;
+        BuildRegExes();
+        rehighlight();
+    }
+
     void LUASyntaxHighlighter::BuildRegExes()
     {
         auto colors =
@@ -855,7 +863,7 @@ namespace LUAEditor
     }
 
     //This code is also getting the list of lua names that are currently in scope
-    QList<QTextEdit::ExtraSelection> LUASyntaxHighlighter::HighlightMatchingNames(const QTextCursor& cursor, const QString&) const
+    QList<QTextEdit::ExtraSelection> LUASyntaxHighlighter::HighlightMatchingNames(const QTextCursor& cursor) const
     {
         m_machine->SetJoiningNames(false);
         m_machine->SetOnIncFoldLevel([](int) {});

@@ -18,15 +18,21 @@ ctest --preset release
 open build/LuaIDE.app
 ```
 
-The first configure downloads pinned, hash-checked Qt 6.12.0, Lua 5.5.1, mimalloc and RapidJSON archives. The default CMake generator also works with `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` and `cmake --build build --parallel 5` in a fresh directory. See [building](docs/building.md) for cache, toolchain and package details.
+The first configure downloads pinned, hash-checked Qt 6.12.0, Lua 5.1 through 5.5, mimalloc and RapidJSON archives. The default CMake generator also works with `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` and `cmake --build build --parallel 5` in a fresh directory. See [building](docs/building.md) for cache, toolchain and package details.
 
-For a relocatable app, close the IDE and run `cmake --build build --target verify_package`. This creates and tests `dist/LuaIDE-1.0.0-macOS-arm64.zip`. Unzip it and open LuaIDE.app. The package includes the runner, Qt frameworks and plugins, license texts and editable examples. It is ad-hoc signed and has no Apple notarization.
+For a relocatable app, close the IDE and run `cmake --build build --target verify_package`. This creates and tests `dist/LuaIDE-1.0.0-macOS-arm64.zip`. Unzip it and open LuaIDE.app. The package includes all five runners, Qt frameworks and plugins, license texts and editable examples. It is ad-hoc signed and has no Apple notarization.
 
 ## Open a script or folder
 
 Use **File → Open…** (⌘O) to work on a single script. Run and Debug use the active script and its own directory. Press **⌘W** to close the active tab. The **Lua Files** panel starts with **No Folder Open**.
 
 Choose **Open Folder…** (⇧⌘O) for the file tree and per-folder Run and Debug settings. Switch with **File → Recent Folders** or click the folder name above the tree. **File → Close Folder** keeps your tabs, edits and breakpoints. Customize restoration and history in **Settings → General → Startup**. See [workspace folders](docs/workspace-folders.md).
+
+## Choose a Lua version
+
+Use the **Lua 5.5** dropdown at the bottom right to select Lua 5.1, 5.2, 5.3, 5.4 or 5.5. The selection applies to all open tabs and the next Run, Debug or Restart. A script already running keeps its current interpreter. LuaIDE remembers the choice separately for each folder and for loose files. Choose **Lua 5.5** to reset it.
+
+Changing versions rechecks unsaved text without executing or saving it. Click the syntax message in the status bar to jump to the first error. Keyword highlighting, standard library completions and **Help → Lua Documentation** follow the selected version. These features work without LuaLS.
 
 ## Try the debugger
 
@@ -52,11 +58,13 @@ For syntax errors and stack traces, click an underlined `file:line` in **Script 
 ```sh
 build/LuaIDERunner examples/hello.lua "Grace Hopper"
 build/LuaIDERunner --cwd examples program.lua
+build/LuaIDERunner-5.1 examples/hello.lua
+build/LuaIDERunner-5.4 --check < examples/hello.lua
 # With LuaIDE already running and idle
 build/LuaIDERunner --debug examples/hello.lua
 ```
 
-The CLI accepts `LuaIDERunner [--debug] [--cwd directory] [--] script.lua [args...]`. The packaged runner is at `LuaIDE.app/Contents/MacOS/LuaIDERunner`. It passes `arg` and varargs, searches beside the entry for Lua and native modules, and reports errors to stderr. Ordinary success returns 0, script or attachment errors return 1 and invalid options or paths return 2. Explicit `os.exit` codes propagate.
+The CLI accepts `LuaIDERunner [--debug] [--cwd directory] [--] script.lua [args...]`. In `LuaIDE.app/Contents/MacOS`, `LuaIDERunner` runs 5.5 and `LuaIDERunner-5.1` through `LuaIDERunner-5.4` run the indicated releases. Each supports `--check` to compile source from standard input without running it. Script execution passes `arg` and varargs, searches beside the entry for Lua and native modules, and reports errors to stderr. Ordinary success returns 0, script or attachment errors return 1 and invalid options or paths return 2. Explicit `os.exit` codes propagate.
 
 Only run trusted scripts and native modules. They have your normal account privileges. The debugger uses the original RemoteTools and AzNetworking transport on `127.0.0.1:6777`. Use one target at a time on a trusted machine. The protocol has no authentication.
 

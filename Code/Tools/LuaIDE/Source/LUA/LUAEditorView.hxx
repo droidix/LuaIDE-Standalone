@@ -13,6 +13,7 @@
 #include <AzCore/std/smart_ptr/unique_ptr.h>
 
 #include <QDockWidget>
+#include <QTextEdit>
 
 #include "LUAEditorContextInterface.h"
 #include "LUABreakpointTrackerMessages.h"
@@ -66,6 +67,10 @@ namespace LUAEditor
         DocumentInfo m_Info; // last updated doc info - we will get updates to this.
 
         void Initialize(const DocumentInfo& initialInfo);
+        void ReloadLuaVersion();
+        void SetSyntaxError(int line, const QString& message);
+        int SyntaxErrorLine() const { return m_syntaxErrorLine; }
+        const QString& SyntaxError() const { return m_syntaxError; }
         void OnDocumentInfoUpdated(const DocumentInfo& newInfo);
         LUADockWidget* luaDockWidget(){ return m_pLUADockWidget;}
         void SetLuaDockWidget(LUADockWidget* pLUADockWidget){m_pLUADockWidget = pLUADockWidget;}
@@ -143,6 +148,7 @@ namespace LUAEditor
         void UpdateFont();
 
     signals:
+        void SourceChanged();
         void gainedFocus();
         void initialUpdate(LUAViewWidget* pThis);
         void RegainFocus();
@@ -165,6 +171,10 @@ namespace LUAEditor
 
         void OnPlainTextFocusChanged(bool hasFocus);
         void CreateStyleSheet();
+        void UpdateExtraSelections();
+        QList<QTextEdit::ExtraSelection> m_matchingNames;
+        int m_syntaxErrorLine = 0;
+        QString m_syntaxError;
 
         Ui::LUAEditorView* m_gui;
 
