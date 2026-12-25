@@ -1521,7 +1521,10 @@ namespace LUAEditor
 
         auto newState = AZ::UserSettings::CreateFind<LUAEditorMainWindowSavedState>(AZ_CRC_CE("LUA EDITOR MAIN WINDOW STATE"), AZ::UserSettings::CT_LOCAL);
         m_workspace->SaveExpansion();
-        newState->Init(saveState(), saveGeometry());
+        // Docks belong to this QMainWindow, but the title bar wrapper owns
+        // the window's screen position, size and maximized state.
+        newState->Init(saveState(), window()->saveGeometry());
+        newState->m_hasFrameGeometry = true;
 
         newState->m_bAutocompleteEnabled = m_bAutocompleteEnabled;
 
@@ -1587,11 +1590,17 @@ namespace LUAEditor
                 }
             }
 
-            restoreGeometry(editorGeomData);
-            if (this->isMaximized())
+            if (pEditorMainSavedState->m_hasFrameGeometry || isWindow())
             {
-                this->showNormal();
-                this->showMaximized();
+                window()->restoreGeometry(editorGeomData);
+            }
+            else
+            {
+                // Older profiles saved this child widget. Keep its size, but
+                // don't let Qt's screen bounds move it away from the title bar.
+                const QPoint offset = pos();
+                restoreGeometry(editorGeomData);
+                move(offset);
             }
             restoreState(editorStateData);
 
@@ -2146,7 +2155,8 @@ namespace LUAEditor
         if (serializeContext)
         {
             serializeContext->Class<LUAEditorMainWindowSavedState, AzToolsFramework::MainWindowSavedState   >()
-                ->Version(5)
+                ->Version(6)
+                ->Field("m_hasFrameGeometry", &LUAEditorMainWindowSavedState::m_hasFrameGeometry)
                 ->Field("m_openAssetIds", &LUAEditorMainWindowSavedState::m_openAssetIds)
                 ->Field("m_bAutocompleteEnabled", &LUAEditorMainWindowSavedState::m_bAutocompleteEnabled)
                 ->Field("m_bAutoReloadUnmodifiedFiles", &LUAEditorMainWindowSavedState::m_bAutoReloadUnmodifiedFiles);

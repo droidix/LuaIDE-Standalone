@@ -394,6 +394,7 @@ namespace LUAEditor
         AZ_CLASS_ALLOCATOR(LUAEditorMainWindowSavedState, AZ::SystemAllocator);
 
         AZStd::vector<AZStd::string> m_openAssetIds;
+        bool m_hasFrameGeometry = false;
         bool m_bAutocompleteEnabled = true;
         bool m_bAutoReloadUnmodifiedFiles = false;
 

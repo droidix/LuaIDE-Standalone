@@ -988,12 +988,21 @@ namespace
             {
                 choices->window()->grab().save(capture + "-menu.png");
             }
-            auto first = versions->model()->index(versions->findText("Lua 5.1"), 0);
-            const QPoint firstRow = choices->visualRect(first).center();
             // Let the popup process the opening release before a second click.
-            QTest::mouseMove(choices->viewport(), firstRow);
             QTest::qWait(QApplication::doubleClickInterval() + 10);
-            QTest::mouseClick(choices->viewport(), Qt::LeftButton, {}, firstRow);
+            const auto first = versions->model()->index(versions->findText("Lua 5.1"), 0);
+            const QPoint firstRow = choices->visualRect(first).center();
+            auto* viewport = choices->viewport();
+            if (!viewport->rect().contains(firstRow) || choices->indexAt(firstRow) != first)
+            {
+                fail("Lua 5.1 is outside the visible dropdown");
+            }
+            // QTest::mouseMove(QWidget*) moves the system pointer. Send the
+            // hover directly so a real cursor movement cannot race the click.
+            QMouseEvent hover(QEvent::MouseMove, firstRow, viewport->mapToGlobal(firstRow),
+                Qt::NoButton, Qt::NoButton, {});
+            QApplication::sendEvent(viewport, &hover);
+            QTest::mouseClick(viewport, Qt::LeftButton, {}, firstRow);
             wait([&] { return !choices->isVisible() && versions->currentText() == "Lua 5.1"; },
                 "clicking Lua 5.1 did not select it");
             // Offscreen can deactivate the whole window when a popup closes.

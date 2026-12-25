@@ -5,6 +5,7 @@
 #include <Source/LUA/LUAEditorSettingsDialog.hxx>
 
 #include <AzQtComponents/Components/FilteredSearchWidget.h>
+#include <AzQtComponents/Components/WindowDecorationWrapper.h>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -19,6 +20,7 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScreen>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSpinBox>
@@ -93,6 +95,17 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
     auto* retry = child<QPushButton>(dock, "retryFolder");
     auto* runSettings = child<QAction>(window, "actionRunSettings");
     auto* version = child<QComboBox>(window, "luaVersion");
+    // A clipped combo box still reports isVisible(). Check the real frame on
+    // every launch, before any resize can cause the wrapper to repair the layout.
+    auto* frame = window->window();
+    if (auto* wrapper = qobject_cast<AzQtComponents::WindowDecorationWrapper*>(frame))
+    {
+        check(window->geometry() == wrapper->rect().marginsRemoved(wrapper->margins()),
+            "editor is offset inside its title bar frame");
+    }
+    check(version->isVisible() && version->visibleRegion().contains(version->rect().center()) &&
+        frame->rect().contains(QRect(version->mapTo(frame, QPoint()), version->size())),
+        "Lua version selector is clipped on startup");
     auto model = [&] { return qobject_cast<QFileSystemModel*>(tree->model()); };
     auto history = [&]
     {
@@ -332,9 +345,13 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
         capture(window, "project");
         dock->close();
         check(dock->isHidden() && model() && close->isEnabled(), "hiding panel closed project");
+        frame->setGeometry(frame->screen()->availableGeometry().adjusted(40, 80, -40, -60));
+        QSettings().setValue("test/windowGeometry", frame->geometry());
     }
     else if (step == "restored")
     {
+        check(frame->geometry() == QSettings().value("test/windowGeometry").toRect(),
+            "window position or size was not restored");
         checkTab();
         active(project);
         check(version->currentText() == "Lua 5.1", "folder version was not restored on launch");
@@ -411,6 +428,19 @@ void verifyWorkspace(LUAEditor::LUAEditorMainWindow* window)
         check(window->GetAllViews().empty() && !tree->isExpanded(model()->index(project + "/src")),
             "independent restoration preferences");
         run("project\tabc");
+
+        // Simulate a version 5 profile that already saved a displaced editor.
+        // Its geometry describes the content area, relative to the wrapper.
+        const auto content = window->geometry();
+        QWidget oldEditor(window);
+        oldEditor.setGeometry(content.translated(0, version->height() * 2));
+        auto saved = AZ::UserSettings::Find<LUAEditor::LUAEditorMainWindowSavedState>(
+            AZ_CRC_CE("LUA EDITOR MAIN WINDOW STATE"), AZ::UserSettings::CT_LOCAL);
+        check(saved && saved->m_hasFrameGeometry, "missing saved frame geometry");
+        saved->Init(window->saveState(), oldEditor.saveGeometry());
+        saved->m_hasFrameGeometry = false;
+        window->RestoreWindowState();
+        check(window->geometry() == content, "legacy profile displaced or resized the editor");
     }
     else
     {
